@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays, ChevronDown, ChevronRight, Copy, Download, HandHeart, Home, Info,
-  MapPin, MessageCircle, Monitor, Moon, Play, Settings, Sun, TrendingUp, Type, Users, Wallet,
+  MapPin, MessageCircle, Monitor, Moon, Play, Sun, Type, Users, Wallet,
 } from 'lucide-react';
 
 import { fallbackData } from './fallback';
@@ -41,6 +41,17 @@ function formatEventDate(date: Date | null, timeZone: string): string {
     timeZone, weekday: 'long', day: 'numeric', month: 'long',
     hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(date).replace(/\./g, ':');
+}
+
+function eventDateParts(date: Date | null, timeZone: string): { day: string; month: string } {
+  if (!date) return { day: '—', month: 'menyusul' };
+  const parts = new Intl.DateTimeFormat('id-ID', {
+    timeZone, day: 'numeric', month: 'short',
+  }).formatToParts(date);
+  return {
+    day: parts.find((part) => part.type === 'day')?.value ?? '—',
+    month: parts.find((part) => part.type === 'month')?.value ?? '',
+  };
 }
 
 function formatShortDate(iso: string): string {
@@ -98,14 +109,14 @@ export default function App() {
     <div className="portal-wrap">
       <div className="mode-bar">
         <div className="mode-brand">
-          <span className="bkm-badge">BKM</span>
+          <span className="bkm-badge">Papan Informasi</span>
           <span>{data.config.profile.name}</span>
         </div>
         <nav className="mode-switch" aria-label="Pindah mode">
           <span className="mode-btn active" aria-current="page">Jamaah</span>
           <a className="mode-btn" href="?tv=1">TV Masjid</a>
           <a className="mode-btn" href="https://admin-baiturrahman.pages.dev" target="_blank" rel="noreferrer">
-            <Settings size={14} aria-hidden="true" /> Pengurus
+Pengurus
           </a>
         </nav>
       </div>
@@ -196,10 +207,11 @@ function Hero({ data, go }: { data: PortalData; go: (tab: Tab) => void }) {
   };
 
   return (
-    <header className="hero">
+    <header className={`hero ${data.config.profile.photoUrl ? 'hero-has-photo' : 'hero-no-photo'}`}>
       {data.config.profile.photoUrl && (
         <img src={data.config.profile.photoUrl} alt="" className="hero-photo" />
       )}
+      <div className="hero-arch" aria-hidden="true" />
       <div className="hero-shade" aria-hidden="true" />
       <div className="hero-inner">
         <div className="hero-top">
@@ -215,7 +227,7 @@ function Hero({ data, go }: { data: PortalData; go: (tab: Tab) => void }) {
             </span>
           </button>
           {!standalone && (
-            <button type="button" className="install-btn" onClick={install}>+ Pasang App</button>
+            <button type="button" className="install-btn" onClick={install}>Pasang aplikasi</button>
           )}
         </div>
 
@@ -228,7 +240,7 @@ function Hero({ data, go }: { data: PortalData; go: (tab: Tab) => void }) {
 
         <section className="np-card" aria-label="Shalat berikutnya">
           <div>
-            <span className="np-label">Menuju waktu shalat</span>
+            <span className="np-label">Shalat berikutnya</span>
             <strong className="np-name">{nextEffective?.label ?? '—'}</strong>
             <small>{formatGregorian(now, tz)}</small>
           </div>
@@ -248,6 +260,7 @@ function Hero({ data, go }: { data: PortalData; go: (tab: Tab) => void }) {
             <div key={t.key} className={`p-pill ${nextEffective?.key === t.key && next ? 'next' : ''}`}>
               <span>{t.label}</span>
               <strong>{formatTime(t.date, tz)}</strong>
+              {nextEffective?.key === t.key && next && <small>berikutnya</small>}
             </div>
           ))}
         </div>
@@ -340,31 +353,26 @@ function HomePage({ data, go, waDigits }: { data: PortalData; go: (tab: Tab) => 
         </div>
       </div>
 
-      <div className="quick-grid" aria-label="Pintasan">
+      <nav className="quick-grid" aria-label="Pintasan">
         <button type="button" className="quick-btn" onClick={() => go('infaq')}>
-          <span className="quick-icon gold"><HandHeart size={19} aria-hidden="true" /></span>
-          <span>Infaq</span>
+          <span>Infaq &amp; sedekah</span><span aria-hidden="true">→</span>
         </button>
         <button type="button" className="quick-btn" onClick={() => go('kas')}>
-          <span className="quick-icon"><TrendingUp size={19} aria-hidden="true" /></span>
-          <span>Kas</span>
+          <span>Laporan kas</span><span aria-hidden="true">→</span>
         </button>
         <button type="button" className="quick-btn" onClick={() => go('media')}>
-          <span className="quick-icon red"><Play size={19} aria-hidden="true" /></span>
-          <span>Media</span>
+          <span>Kajian &amp; media</span><span aria-hidden="true">→</span>
         </button>
         {waDigits ? (
           <a className="quick-btn" href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer">
-            <span className="quick-icon"><MessageCircle size={19} aria-hidden="true" /></span>
-            <span>WA Humas</span>
+            <span>Hubungi humas</span><span aria-hidden="true">→</span>
           </a>
         ) : (
           <button type="button" className="quick-btn" onClick={() => go('profil')}>
-            <span className="quick-icon"><MessageCircle size={19} aria-hidden="true" /></span>
-            <span>WA Humas</span>
+            <span>Hubungi humas</span><span aria-hidden="true">→</span>
           </button>
         )}
-      </div>
+      </nav>
 
       <PosterCarousel data={data} />
 
@@ -387,7 +395,7 @@ function HomePage({ data, go, waDigits }: { data: PortalData; go: (tab: Tab) => 
       </section>
 
       {nextOfficer && (
-        <section className="card" aria-label="Petugas Jumat terdekat">
+        <section className="card board-section" aria-label="Petugas Jumat terdekat">
           <div className="section-head">
             <h2>Petugas Shalat Jumat</h2>
             <span>{formatShortDate(nextOfficer.date)}</span>
@@ -402,13 +410,18 @@ function HomePage({ data, go, waDigits }: { data: PortalData; go: (tab: Tab) => 
       )}
 
       {shownEvents.length > 0 && (
-        <section className="card" aria-label="Kajian terdekat">
+        <section className="card board-section" aria-label="Kajian terdekat">
           <div className="section-head">
             <h2>Kajian Terdekat</h2>
             <button type="button" className="text-btn" onClick={() => go('media')}>Lihat semua</button>
           </div>
           {shownEvents.map((event) => (
             <article key={event.id} className="event-item">
+              <div className="event-date" aria-hidden="true">
+                <strong>{eventDateParts(event.startsAt, tz).day}</strong>
+                <span>{eventDateParts(event.startsAt, tz).month}</span>
+              </div>
+              <div className="event-body">
               {event.category && <span className="event-tag">{event.category}</span>}
               <h3 className="event-title">{event.title}</h3>
               <p className="muted">
@@ -416,6 +429,7 @@ function HomePage({ data, go, waDigits }: { data: PortalData; go: (tab: Tab) => 
                 {formatEventDate(event.startsAt, tz)}
                 {event.location && <> • {event.location}</>}
               </p>
+              </div>
             </article>
           ))}
         </section>
@@ -462,7 +476,7 @@ function CashPage({ data }: { data: PortalData }) {
           </span>
           <ChevronDown size={20} aria-hidden="true" />
         </summary>
-        <div className="door-body card">
+        <div className="door-body">
           <div className="fund-grid">
             {data.config.finance.funds.map((fund) => (
               <article key={fund.id} className="pos-mini">
@@ -501,7 +515,7 @@ function CashPage({ data }: { data: PortalData }) {
         </div>
       </details>
 
-      <section className="card" aria-label="Transaksi publik terakhir">
+      <section className="card board-section" aria-label="Transaksi publik terakhir">
         <h2>Riwayat Transaksi</h2>
         <div className="chips" role="group" aria-label="Filter jenis transaksi">
           {([['all', 'Semua'], ['income', 'Masuk'], ['expense', 'Keluar']] as const).map(([key, label]) => (
@@ -564,13 +578,18 @@ function MediaPage({ data }: { data: PortalData }) {
 
       <PosterCarousel data={data} />
 
-      <section className="card" aria-label="Daftar kajian dan agenda">
+      <section className="card board-section" aria-label="Daftar kajian dan agenda">
         <div className="section-head">
           <h2><CalendarDays size={19} aria-hidden="true" /> Jadwal Kajian & Agenda</h2>
         </div>
         {data.events.length === 0 && <p className="muted">Belum ada jadwal kajian.</p>}
         {data.events.map((event) => (
           <article key={event.id} className="event-item">
+            <div className="event-date" aria-hidden="true">
+              <strong>{eventDateParts(event.startsAt, tz).day}</strong>
+              <span>{eventDateParts(event.startsAt, tz).month}</span>
+            </div>
+            <div className="event-body">
             {event.category && <span className="event-tag">{event.category}</span>}
             <h3 className="event-title">{event.title}</h3>
             <p className="muted">
@@ -581,6 +600,7 @@ function MediaPage({ data }: { data: PortalData }) {
               {event.recurrence === 'monthly' ? ' • Setiap bulan' : ''}
             </p>
             {event.description && <p>{event.description}</p>}
+            </div>
           </article>
         ))}
       </section>
@@ -593,7 +613,7 @@ function MediaPage({ data }: { data: PortalData }) {
           </span>
           <ChevronDown size={20} aria-hidden="true" />
         </summary>
-        <div className="door-body card">
+        <div className="door-body">
           {data.fridayOfficers.length === 0 && <p className="muted">Belum ada data petugas Jumat.</p>}
           {data.fridayOfficers.map((officer) => (
             <article key={officer.id} className="officer-block">
@@ -611,7 +631,6 @@ function MediaPage({ data }: { data: PortalData }) {
       </details>
 
       <section className="card media-placeholder" aria-label="Video dan renungan">
-        <span className="quick-icon red"><Play size={20} aria-hidden="true" /></span>
         <div>
           <h2>Video & Renungan</h2>
           <p className="muted">
@@ -708,7 +727,7 @@ function InfaqPage({ data }: { data: PortalData }) {
     <>
       <h1 className="page-title">Infaq</h1>
 
-      <section className="card" aria-label="Tujuan infaq resmi">
+      <section className="card board-section infaq-board" aria-label="Tujuan infaq resmi">
         <h2>Tujuan resmi</h2>
         {!hasQris && !hasBank && (
           <p className="inline-note">
@@ -747,7 +766,7 @@ function InfaqPage({ data }: { data: PortalData }) {
           </span>
           <ChevronDown size={20} aria-hidden="true" />
         </summary>
-        <section className="door-body card" aria-label="Form konfirmasi infaq">
+        <section className="door-body" aria-label="Form konfirmasi infaq">
         <h2>Konfirmasi infaq</h2>
         <p className="muted">
           Isi setelah transfer. Konfirmasi masuk antrean pemeriksaan bendahara dan belum langsung
@@ -847,7 +866,7 @@ function ProfilePage({
   return (
     <>
       <h1 className="page-title">Profil Masjid</h1>
-      <section className="card profile-head">
+      <section className="card board-section profile-head">
         {profile.photoUrl && <img src={profile.photoUrl} alt="" className="profile-photo" />}
         <h2>{profile.name}</h2>
         <p>{profile.tagline}</p>
@@ -1058,6 +1077,7 @@ function TvScreen({ data }: { data: PortalData }) {
 
   return (
     <div className="tv" style={shiftStyle}>
+      <div className="tv-arch" aria-hidden="true" />
       <header className="tv-head">
         <div className="tv-brand">
           {data.config.profile.logoUrl && (
@@ -1096,7 +1116,7 @@ function TvScreen({ data }: { data: PortalData }) {
             ? <img src={banner.imageUrl} alt={banner.title} className="tv-slide-img" />
             : (
               <div className="tv-poster-fallback">
-                <span className="tv-slide-badge">Pengumuman</span>
+                <span className="tv-slide-badge">Pengumuman masjid</span>
                 <strong>{banner?.title ?? 'Selamat datang di masjid'}</strong>
                 <span>{banner?.subtitle ?? data.config.profile.tagline}</span>
               </div>
