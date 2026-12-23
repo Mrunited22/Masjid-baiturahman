@@ -1,5 +1,19 @@
 export type FundId = 'operasional' | 'pembangunan' | 'sosial';
 
+export interface MosqueContent {
+  announcement?: string;
+  hadith?: { arabic: string; text: string; source: string };
+  youtubeVideos?: {
+    id: string; title: string; speaker: string; duration: string;
+    url: string; kind: 'full' | 'shorts';
+  }[];
+  services?: { id: string; icon: string; title: string; description: string; url: string }[];
+  lostItems?: { id: string; title: string; detail: string; date: string }[];
+  donationItems?: { id: string; name: string; qty: string }[];
+  renovation?: { title: string; current: number; target: number };
+  ambulancePhone?: string;
+}
+
 export interface MosqueConfig {
   mosqueId: string;
   isExampleData: boolean;
@@ -44,6 +58,7 @@ export interface MosqueConfig {
   theme: { preset: string; defaultMode: string };
   boardMembers: { id: string; name: string; role: string }[];
   facilities: string[];
+  content?: MosqueContent;
 }
 
 export interface DashboardSummary {

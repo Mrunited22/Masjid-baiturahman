@@ -63,6 +63,8 @@ Gunakan mosque `masjid-pilot` dan mosque pembanding `masjid-lain`. Setiap role d
 ### Humas
 
 - [ ] Mengubah profil/konten config, banner, event, petugas, TV.
+- [ ] Config lama tanpa `content` tetap dapat disimpan; config dengan `content` kosong/terisi valid diterima.
+- [ ] `content` dengan key asing, list melebihi batas, hadis tidak lengkap bentuknya, atau renovasi negatif/desimal ditolak.
 - [ ] Mengubah `finance` pada config ditolak, termasuk rekening/QRIS/saldo awal.
 - [ ] Membaca transaksi publik berhasil.
 - [ ] Membaca transaksi asli dan pending infaq ditolak.

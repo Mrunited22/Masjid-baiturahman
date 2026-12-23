@@ -70,7 +70,9 @@ Membership lintas masjid tidak memberi akses ke masjid lain.
 
 Humas dapat mengubah profil dan konten config, tetapi rules membandingkan dokumen lama dan baru. Bila field `finance` berubah, hanya admin yang boleh menulis. Ini melindungi rekening, QRIS, dan saldo awal.
 
-Rules tidak dapat memvalidasi semua elemen list seperti `bankAccounts`, `boardMembers`, dan `facilities` tanpa loop. Admin app wajib memvalidasi bentuk elemen tersebut sebelum menulis.
+Rules tidak dapat memvalidasi semua elemen list seperti `bankAccounts`, `boardMembers`, `facilities`, dan daftar di `config.content` tanpa loop. Admin app wajib memvalidasi bentuk elemen tersebut sebelum menulis.
+
+`config.content` bersifat opsional agar config lama tetap valid. Isinya pengumuman, hadis harian, video YouTube, layanan jamaah, barang tertinggal, kebutuhan donasi barang, target renovasi, dan nomor ambulans. Rules membatasi key, panjang string utama, ukuran list (YouTube maksimal 20; layanan/barang/donasi maksimal 30), serta angka renovasi bilangan bulat 0–100 miliar. Admin memvalidasi URL http/https, `kind` YouTube hanya `full`/`shorts`, panjang field tiap item, dan nomor ambulans sebelum menyimpan.
 
 ### Audit log
 

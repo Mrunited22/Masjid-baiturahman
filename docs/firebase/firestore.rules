@@ -1,0 +1,909 @@
+rules_version = '2';
+
+// Aplikasi Masjid Pilot — Firestore Security Rules
+// Prinsip:
+// - Jamaah anonim hanya membaca data publik dan membuat pending_infaq.
+// - Hak pengurus ditentukan dokumen memberships/{uid}_{mosqueId} yang aktif.
+// - Transaksi asli tidak pernah dihapus; pembatalan memakai status void.
+// - Semua path yang tidak disebut eksplisit ditolak.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helper identitas dan membership ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function membershipPath(mosqueId) {
+      return /databases/$(database)/documents/memberships/$(request.auth.uid + '_' + mosqueId);
+    }
+
+    function hasActiveMembership(mosqueId) {
+      return signedIn()
+        && exists(membershipPath(mosqueId))
+        && get(membershipPath(mosqueId)).data.uid == request.auth.uid
+        && get(membershipPath(mosqueId)).data.mosqueId == mosqueId
+        && get(membershipPath(mosqueId)).data.isActive == true;
+    }
+
+    function roleIn(mosqueId, roles) {
+      return hasActiveMembership(mosqueId)
+        && get(membershipPath(mosqueId)).data.role in roles;
+    }
+
+    function isAdmin(mosqueId) {
+      return roleIn(mosqueId, ['admin']);
+    }
+
+    function isFinance(mosqueId) {
+      return roleIn(mosqueId, ['admin', 'bendahara']);
+    }
+
+    function isContentManager(mosqueId) {
+      return roleIn(mosqueId, ['admin', 'humas']);
+    }
+
+    function isMember(mosqueId) {
+      return roleIn(mosqueId, ['admin', 'bendahara', 'humas', 'remaja']);
+    }
+
+    // ---------- Helper validasi umum ----------
+
+    function isString(value, maxLength) {
+      return value is string && value.size() <= maxLength;
+    }
+
+    function isNonEmptyString(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    function optionalString(data, key, maxLength) {
+      return !(key in data) || isString(data[key], maxLength);
+    }
+
+    function isHttpsOrEmpty(value, maxLength) {
+      return isString(value, maxLength)
+        && (value == '' || value.matches('^https://[^\\s]+$'));
+    }
+
+    function optionalHttpsOrEmpty(data, key, maxLength) {
+      return !(key in data) || isHttpsOrEmpty(data[key], maxLength);
+    }
+
+    function isDateString(value) {
+      return value is string
+        && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isRecentTimestamp(value) {
+      // Mengizinkan serverTimestamp dan jam perangkat yang sedikit berbeda,
+      // tetapi menolak tanggal masa depan jauh atau dokumen backdated lama.
+      return value is timestamp
+        && value <= request.time + duration.value(10, 'm')
+        && value >= request.time - duration.value(30, 'd');
+    }
+
+    function isTimestampOrNull(value) {
+      return value == null || value is timestamp;
+    }
+
+    function isTimestampStringOrNull(value) {
+      // Admin pilot memakai input tanggal/datetime string; portal dapat
+      // membaca Timestamp maupun string ISO. Keduanya diterima, string
+      // kosong berarti tidak dibatasi.
+      return value == null
+        || value is timestamp
+        || isString(value, 40);
+    }
+
+    function validAmount(value, maxAmount) {
+      return value is int && value > 0 && value <= maxAmount;
+    }
+
+    function validFundId(value) {
+      return value in ['operasional', 'pembangunan', 'sosial'];
+    }
+
+    function changedOnly(allowedKeys) {
+      return request.resource.data.diff(resource.data)
+        .affectedKeys().hasOnly(allowedKeys);
+    }
+
+    function unchanged(keys) {
+      return !request.resource.data.diff(resource.data)
+        .affectedKeys().hasAny(keys);
+    }
+
+    // ---------- Validasi config ----------
+
+    function validProfile(profile) {
+      return profile is map
+        && profile.keys().hasOnly([
+          'name', 'tagline', 'address', 'city', 'province', 'mapsUrl',
+          'logoUrl', 'photoUrl', 'whatsappHumas', 'history'
+        ])
+        && profile.keys().hasAll([
+          'name', 'tagline', 'address', 'city', 'province', 'mapsUrl',
+          'logoUrl', 'photoUrl', 'whatsappHumas', 'history'
+        ])
+        && isNonEmptyString(profile.name, 120)
+        && isString(profile.tagline, 240)
+        && isString(profile.address, 500)
+        && isString(profile.city, 120)
+        && isString(profile.province, 120)
+        && isHttpsOrEmpty(profile.mapsUrl, 1000)
+        && isHttpsOrEmpty(profile.logoUrl, 1000)
+        && isHttpsOrEmpty(profile.photoUrl, 1000)
+        && isString(profile.whatsappHumas, 24)
+        && isString(profile.history, 5000);
+    }
+
+    function validLocation(location) {
+      return location is map
+        && location.keys().hasOnly([
+          'latitude', 'longitude', 'timezone', 'prayerCityId'
+        ])
+        && location.keys().hasAll([
+          'latitude', 'longitude', 'timezone', 'prayerCityId'
+        ])
+        && location.latitude is number
+        && location.latitude >= -90 && location.latitude <= 90
+        && location.longitude is number
+        && location.longitude >= -180 && location.longitude <= 180
+        && isNonEmptyString(location.timezone, 64)
+        && (location.prayerCityId == null
+          || isString(location.prayerCityId, 64)
+          || location.prayerCityId is int);
+    }
+
+    function validMinuteMap(values, keys, minValue, maxValue) {
+      return values is map
+        && values.keys().hasOnly(keys)
+        && values.keys().hasAll(keys)
+        && values.fajr is int
+        && values.dhuhr is int
+        && values.asr is int
+        && values.maghrib is int
+        && values.isha is int
+        && values.fajr >= minValue && values.fajr <= maxValue
+        && values.dhuhr >= minValue && values.dhuhr <= maxValue
+        && values.asr >= minValue && values.asr <= maxValue
+        && values.maghrib >= minValue && values.maghrib <= maxValue
+        && values.isha >= minValue && values.isha <= maxValue;
+    }
+
+    function validPrayer(prayer) {
+      return prayer is map
+        && prayer.keys().hasOnly([
+          'calculationMethod', 'hijriAdjustmentDays', 'offsetsMinutes',
+          'iqamahMinutes', 'quietScreenMinutes'
+        ])
+        && prayer.keys().hasAll([
+          'calculationMethod', 'hijriAdjustmentDays', 'offsetsMinutes',
+          'iqamahMinutes', 'quietScreenMinutes'
+        ])
+        && isNonEmptyString(prayer.calculationMethod, 64)
+        && prayer.hijriAdjustmentDays is int
+        && prayer.hijriAdjustmentDays >= -3
+        && prayer.hijriAdjustmentDays <= 3
+        && prayer.offsetsMinutes is map
+        && prayer.offsetsMinutes.keys().hasOnly([
+          'imsak', 'fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'
+        ])
+        && prayer.offsetsMinutes.keys().hasAll([
+          'imsak', 'fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'
+        ])
+        && prayer.offsetsMinutes.imsak is int
+        && prayer.offsetsMinutes.fajr is int
+        && prayer.offsetsMinutes.sunrise is int
+        && prayer.offsetsMinutes.dhuhr is int
+        && prayer.offsetsMinutes.asr is int
+        && prayer.offsetsMinutes.maghrib is int
+        && prayer.offsetsMinutes.isha is int
+        && prayer.offsetsMinutes.imsak >= -30 && prayer.offsetsMinutes.imsak <= 30
+        && prayer.offsetsMinutes.fajr >= -30 && prayer.offsetsMinutes.fajr <= 30
+        && prayer.offsetsMinutes.sunrise >= -30 && prayer.offsetsMinutes.sunrise <= 30
+        && prayer.offsetsMinutes.dhuhr >= -30 && prayer.offsetsMinutes.dhuhr <= 30
+        && prayer.offsetsMinutes.asr >= -30 && prayer.offsetsMinutes.asr <= 30
+        && prayer.offsetsMinutes.maghrib >= -30 && prayer.offsetsMinutes.maghrib <= 30
+        && prayer.offsetsMinutes.isha >= -30 && prayer.offsetsMinutes.isha <= 30
+        && validMinuteMap(
+          prayer.iqamahMinutes,
+          ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'],
+          0, 60
+        )
+        && prayer.quietScreenMinutes is int
+        && prayer.quietScreenMinutes >= 0
+        && prayer.quietScreenMinutes <= 60;
+    }
+
+    function validFund(fund, expectedId) {
+      return fund is map
+        && fund.keys().hasOnly(['id', 'name', 'openingBalance'])
+        && fund.keys().hasAll(['id', 'name', 'openingBalance'])
+        && fund.id == expectedId
+        && isNonEmptyString(fund.name, 80)
+        && fund.openingBalance is int
+        && fund.openingBalance >= 0
+        && fund.openingBalance <= 100000000000;
+    }
+
+    function validFinance(finance) {
+      // Rekening/QRIS hanya boleh diubah admin (ditegakkan pada allow update).
+      // Rules tidak dapat memvalidasi semua elemen list bankAccounts tanpa loop;
+      // admin app wajib memvalidasi bentuk tiap rekening sebelum menulis.
+      return finance is map
+        && finance.keys().hasOnly([
+          'funds', 'bankAccounts', 'qrisImageUrl', 'qrisMerchantName'
+        ])
+        && finance.keys().hasAll([
+          'funds', 'bankAccounts', 'qrisImageUrl', 'qrisMerchantName'
+        ])
+        && finance.funds is list
+        && finance.funds.size() == 3
+        && validFund(finance.funds[0], 'operasional')
+        && validFund(finance.funds[1], 'pembangunan')
+        && validFund(finance.funds[2], 'sosial')
+        && finance.bankAccounts is list
+        && finance.bankAccounts.size() <= 5
+        && isHttpsOrEmpty(finance.qrisImageUrl, 1000)
+        && isString(finance.qrisMerchantName, 160);
+    }
+
+    function validPortalContent(content) {
+      // Konten portal bersifat opsional agar config lama tetap valid.
+      // Rules membatasi bentuk map, panjang string utama, dan ukuran list.
+      // Firestore Rules tidak punya loop untuk memeriksa setiap elemen list;
+      // admin app wajib memvalidasi field tiap video/layanan/barang/donasi
+      // (termasuk URL http/https dan kind full/shorts) sebelum menulis.
+      return content is map
+        && content.keys().hasOnly([
+          'announcement', 'hadith', 'youtubeVideos', 'services',
+          'lostItems', 'donationItems', 'renovation', 'ambulancePhone'
+        ])
+        && optionalString(content, 'announcement', 500)
+        && optionalString(content, 'ambulancePhone', 24)
+        && (!('ambulancePhone' in content)
+          || content.ambulancePhone.matches('^\\+?[0-9]{0,15}$'))
+        && (!('hadith' in content) || (
+          content.hadith is map
+          && content.hadith.keys().hasOnly(['arabic', 'text', 'source'])
+          && content.hadith.keys().hasAll(['arabic', 'text', 'source'])
+          && isString(content.hadith.arabic, 1000)
+          && isString(content.hadith.text, 1000)
+          && isString(content.hadith.source, 160)
+        ))
+        && (!('youtubeVideos' in content) || (
+          content.youtubeVideos is list
+          && content.youtubeVideos.size() <= 20
+        ))
+        && (!('services' in content) || (
+          content.services is list
+          && content.services.size() <= 30
+        ))
+        && (!('lostItems' in content) || (
+          content.lostItems is list
+          && content.lostItems.size() <= 30
+        ))
+        && (!('donationItems' in content) || (
+          content.donationItems is list
+          && content.donationItems.size() <= 30
+        ))
+        && (!('renovation' in content) || (
+          content.renovation is map
+          && content.renovation.keys().hasOnly(['title', 'current', 'target'])
+          && content.renovation.keys().hasAll(['title', 'current', 'target'])
+          && isString(content.renovation.title, 180)
+          && content.renovation.current is int
+          && content.renovation.current >= 0
+          && content.renovation.current <= 100000000000
+          && content.renovation.target is int
+          && content.renovation.target >= 0
+          && content.renovation.target <= 100000000000
+        ));
+    }
+
+    function validConfig(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'isExampleData', 'profile', 'location', 'prayer',
+          'finance', 'features', 'tv', 'theme', 'boardMembers',
+          'facilities', 'content', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasAll([
+          'mosqueId', 'isExampleData', 'profile', 'location', 'prayer',
+          'finance', 'features', 'tv', 'theme', 'boardMembers', 'facilities'
+        ])
+        && data.mosqueId == mosqueId
+        && data.isExampleData is bool
+        && validProfile(data.profile)
+        && validLocation(data.location)
+        && validPrayer(data.prayer)
+        && validFinance(data.finance)
+        && data.features is map
+        && data.features.size() <= 30
+        && data.tv is map
+        && data.tv.keys().hasOnly([
+          'runningText', 'posterDurationSeconds',
+          'showCashBalance', 'showQrPortal'
+        ])
+        && data.tv.keys().hasAll([
+          'runningText', 'posterDurationSeconds',
+          'showCashBalance', 'showQrPortal'
+        ])
+        && isString(data.tv.runningText, 500)
+        && data.tv.posterDurationSeconds is int
+        && data.tv.posterDurationSeconds >= 3
+        && data.tv.posterDurationSeconds <= 60
+        && data.tv.showCashBalance is bool
+        && data.tv.showQrPortal is bool
+        && data.theme is map
+        && data.theme.keys().hasOnly(['preset', 'defaultMode'])
+        && data.theme.keys().hasAll(['preset', 'defaultMode'])
+        && isNonEmptyString(data.theme.preset, 64)
+        && data.theme.defaultMode in ['light', 'dark', 'system']
+        && data.boardMembers is list
+        && data.boardMembers.size() <= 30
+        && data.facilities is list
+        && data.facilities.size() <= 50
+        && (!('content' in data) || validPortalContent(data.content))
+        && (!('updatedAt' in data) || isRecentTimestamp(data.updatedAt))
+        && optionalString(data, 'updatedBy', 128);
+    }
+
+    function validDashboardSummary(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'balances', 'totalBalance', 'monthIncome',
+          'monthExpense', 'pendingInfaqCount', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasAll([
+          'mosqueId', 'balances', 'totalBalance', 'monthIncome',
+          'monthExpense', 'pendingInfaqCount'
+        ])
+        && data.mosqueId == mosqueId
+        && data.balances is map
+        && data.balances.keys().hasOnly([
+          'operasional', 'pembangunan', 'sosial'
+        ])
+        && data.balances.keys().hasAll([
+          'operasional', 'pembangunan', 'sosial'
+        ])
+        && data.balances.operasional is int
+        && data.balances.pembangunan is int
+        && data.balances.sosial is int
+        && data.balances.operasional >= -100000000000
+        && data.balances.operasional <= 100000000000
+        && data.balances.pembangunan >= -100000000000
+        && data.balances.pembangunan <= 100000000000
+        && data.balances.sosial >= -100000000000
+        && data.balances.sosial <= 100000000000
+        && data.totalBalance is int
+        && data.totalBalance ==
+          data.balances.operasional
+          + data.balances.pembangunan
+          + data.balances.sosial
+        && data.monthIncome is int
+        && data.monthIncome >= 0 && data.monthIncome <= 100000000000
+        && data.monthExpense is int
+        && data.monthExpense >= 0 && data.monthExpense <= 100000000000
+        && data.pendingInfaqCount is int
+        && data.pendingInfaqCount >= 0
+        && data.pendingInfaqCount <= 100000
+        && (!('updatedAt' in data) || isRecentTimestamp(data.updatedAt))
+        && optionalString(data, 'updatedBy', 128);
+    }
+
+    // ---------- Validasi konten ----------
+
+    function validBanner(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'title', 'subtitle', 'imageUrl', 'linkUrl',
+          'startsAt', 'endsAt', 'sortOrder', 'isActive',
+          'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.keys().hasAll([
+          'mosqueId', 'title', 'subtitle', 'imageUrl', 'linkUrl',
+          'startsAt', 'endsAt', 'sortOrder', 'isActive',
+          'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.mosqueId == mosqueId
+        && isNonEmptyString(data.title, 160)
+        && isString(data.subtitle, 300)
+        && isHttpsOrEmpty(data.imageUrl, 1000)
+        && isHttpsOrEmpty(data.linkUrl, 1000)
+        && isTimestampStringOrNull(data.startsAt)
+        && isTimestampStringOrNull(data.endsAt)
+        && data.sortOrder is int
+        && data.sortOrder >= -1000 && data.sortOrder <= 1000
+        && data.isActive is bool
+        && isRecentTimestamp(data.createdAt)
+        && isRecentTimestamp(data.updatedAt)
+        && isNonEmptyString(data.createdBy, 128);
+    }
+
+    function validEvent(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'title', 'speaker', 'description', 'location',
+          'startsAt', 'endsAt', 'recurrence', 'category', 'isActive',
+          'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.keys().hasAll([
+          'mosqueId', 'title', 'speaker', 'description', 'location',
+          'startsAt', 'endsAt', 'recurrence', 'category', 'isActive',
+          'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.mosqueId == mosqueId
+        && isNonEmptyString(data.title, 180)
+        && isString(data.speaker, 160)
+        && isString(data.description, 3000)
+        && isString(data.location, 240)
+        && isTimestampStringOrNull(data.startsAt)
+        && data.startsAt != null && data.startsAt != ''
+        && isTimestampStringOrNull(data.endsAt)
+        && data.recurrence in ['none', 'weekly', 'monthly']
+        && data.category in ['kajian', 'agenda', 'ramadan', 'lainnya']
+        && data.isActive is bool
+        && isRecentTimestamp(data.createdAt)
+        && isRecentTimestamp(data.updatedAt)
+        && isNonEmptyString(data.createdBy, 128);
+    }
+
+    function validFridayOfficer(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'date', 'khatib', 'imam', 'muadzin', 'bilal',
+          'notes', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.keys().hasAll([
+          'mosqueId', 'date', 'khatib', 'imam', 'muadzin', 'bilal',
+          'notes', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.mosqueId == mosqueId
+        && isDateString(data.date)
+        && isString(data.khatib, 160)
+        && isString(data.imam, 160)
+        && isString(data.muadzin, 160)
+        && isString(data.bilal, 160)
+        && isString(data.notes, 1000)
+        && isRecentTimestamp(data.createdAt)
+        && isRecentTimestamp(data.updatedAt)
+        && isNonEmptyString(data.createdBy, 128);
+    }
+
+    // ---------- Validasi keuangan ----------
+
+    function validTransaction(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'type', 'fundId', 'amount', 'category',
+          'description', 'date', 'method', 'source', 'referenceId',
+          'donorName', 'proofUrl', 'status', 'voidReason',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasAll([
+          'mosqueId', 'type', 'fundId', 'amount', 'category',
+          'description', 'date', 'method', 'source', 'status',
+          'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.mosqueId == mosqueId
+        && data.type in ['income', 'expense']
+        && validFundId(data.fundId)
+        && validAmount(data.amount, 100000000000)
+        && isNonEmptyString(data.category, 100)
+        && isString(data.description, 1000)
+        && isDateString(data.date)
+        && data.method in ['cash', 'transfer', 'qris', 'other']
+        && data.source in ['manual', 'infaq']
+        && optionalString(data, 'referenceId', 160)
+        && optionalString(data, 'donorName', 120)
+        && optionalHttpsOrEmpty(data, 'proofUrl', 1000)
+        && data.status in ['posted', 'void']
+        && optionalString(data, 'voidReason', 500)
+        && isRecentTimestamp(data.createdAt)
+        && isRecentTimestamp(data.updatedAt)
+        && isNonEmptyString(data.createdBy, 128)
+        && optionalString(data, 'updatedBy', 128);
+    }
+
+    function validPublicTransaction(data, mosqueId) {
+      // Exact-key validation adalah pengaman utama agar field sensitif
+      // seperti donorName/proofUrl/createdBy tidak pernah ikut terpublikasi.
+      return data.keys().hasOnly([
+          'mosqueId', 'type', 'fundId', 'amount', 'category',
+          'description', 'date', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'mosqueId', 'type', 'fundId', 'amount', 'category',
+          'description', 'date', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.mosqueId == mosqueId
+        && data.type in ['income', 'expense']
+        && validFundId(data.fundId)
+        && validAmount(data.amount, 100000000000)
+        && isNonEmptyString(data.category, 100)
+        && isString(data.description, 500)
+        && isDateString(data.date)
+        && data.status in ['posted', 'void']
+        && isRecentTimestamp(data.createdAt)
+        && isRecentTimestamp(data.updatedAt);
+    }
+
+    function validPendingInfaqCreate(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'donorName', 'amount', 'fundId', 'method',
+          'transferDate', 'proofUrl', 'note', 'status', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'mosqueId', 'donorName', 'amount', 'fundId', 'method',
+          'transferDate', 'proofUrl', 'note', 'status', 'createdAt'
+        ])
+        && data.mosqueId == mosqueId
+        && isNonEmptyString(data.donorName, 80)
+        && validAmount(data.amount, 500000000)
+        && validFundId(data.fundId)
+        && data.method in ['cash', 'transfer', 'qris', 'other']
+        && isDateString(data.transferDate)
+        && isHttpsOrEmpty(data.proofUrl, 1000)
+        && isString(data.note, 500)
+        && data.status == 'pending'
+        && isRecentTimestamp(data.createdAt);
+    }
+
+    function validPendingInfaqReview(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'donorName', 'amount', 'fundId', 'method',
+          'transferDate', 'proofUrl', 'note', 'status', 'createdAt',
+          'reviewedBy', 'reviewedAt', 'rejectionReason', 'updatedAt'
+        ])
+        && data.mosqueId == mosqueId
+        && data.status in ['approved', 'rejected']
+        && data.reviewedBy == request.auth.uid
+        && isRecentTimestamp(data.reviewedAt)
+        && (!('updatedAt' in data) || isRecentTimestamp(data.updatedAt))
+        && (data.status == 'approved'
+          ? optionalString(data, 'rejectionReason', 500)
+          : isNonEmptyString(data.rejectionReason, 500));
+    }
+
+    function approvedInfaqTransactionExists(mosqueId, pendingId) {
+      // Persetujuan wajib satu batch: pending menjadi approved dan transaksi
+      // deterministik infaq_{pendingId} dibuat pada commit yang sama.
+      return existsAfter(
+          /databases/$(database)/documents/mosques/$(mosqueId)
+            /transactions/$('infaq_' + pendingId)
+        )
+        && getAfter(
+          /databases/$(database)/documents/mosques/$(mosqueId)
+            /transactions/$('infaq_' + pendingId)
+        ).data.mosqueId == mosqueId
+        && getAfter(
+          /databases/$(database)/documents/mosques/$(mosqueId)
+            /transactions/$('infaq_' + pendingId)
+        ).data.type == 'income'
+        && getAfter(
+          /databases/$(database)/documents/mosques/$(mosqueId)
+            /transactions/$('infaq_' + pendingId)
+        ).data.fundId == resource.data.fundId
+        && getAfter(
+          /databases/$(database)/documents/mosques/$(mosqueId)
+            /transactions/$('infaq_' + pendingId)
+        ).data.amount == resource.data.amount
+        && getAfter(
+          /databases/$(database)/documents/mosques/$(mosqueId)
+            /transactions/$('infaq_' + pendingId)
+        ).data.source == 'infaq'
+        && getAfter(
+          /databases/$(database)/documents/mosques/$(mosqueId)
+            /transactions/$('infaq_' + pendingId)
+        ).data.referenceId == pendingId
+        && getAfter(
+          /databases/$(database)/documents/mosques/$(mosqueId)
+            /transactions/$('infaq_' + pendingId)
+        ).data.status == 'posted';
+    }
+
+    // ---------- Validasi membership, user, audit ----------
+
+    function validMembership(data, membershipId) {
+      return data.keys().hasOnly([
+          'uid', 'mosqueId', 'email', 'displayName', 'role',
+          'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'uid', 'mosqueId', 'email', 'displayName', 'role',
+          'isActive', 'createdAt', 'updatedAt'
+        ])
+        && membershipId == data.uid + '_' + data.mosqueId
+        && isNonEmptyString(data.uid, 128)
+        && isNonEmptyString(data.mosqueId, 128)
+        && isNonEmptyString(data.email, 254)
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && isString(data.displayName, 160)
+        && data.role in ['admin', 'bendahara', 'humas', 'remaja']
+        && data.isActive is bool
+        && isRecentTimestamp(data.createdAt)
+        && isRecentTimestamp(data.updatedAt);
+    }
+
+    function validUserProfile(data, uid) {
+      return data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll(['uid', 'email', 'displayName'])
+        && data.uid == uid
+        && isNonEmptyString(data.email, 254)
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && isString(data.displayName, 160)
+        && (!('createdAt' in data) || isRecentTimestamp(data.createdAt))
+        && (!('updatedAt' in data) || isRecentTimestamp(data.updatedAt));
+    }
+
+    function validAuditLog(data, mosqueId) {
+      // Menerima skema usulan entityType/summary dan skema admin pilot
+      // entity/detail. Koordinator sebaiknya menyatukan ke satu skema.
+      return data.keys().hasOnly([
+          'mosqueId', 'actorUid', 'actorEmail', 'action', 'entityType',
+          'entity', 'entityId', 'summary', 'detail', 'metadata', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'mosqueId', 'actorUid', 'action', 'entityId', 'createdAt'
+        ])
+        && data.mosqueId == mosqueId
+        && data.actorUid == request.auth.uid
+        && optionalString(data, 'actorEmail', 254)
+        && isNonEmptyString(data.action, 80)
+        && (('entityType' in data && isNonEmptyString(data.entityType, 80))
+          || ('entity' in data && isNonEmptyString(data.entity, 80)))
+        && isNonEmptyString(data.entityId, 200)
+        && (('summary' in data && isString(data.summary, 500))
+          || ('detail' in data && isString(data.detail, 500)))
+        && (!('metadata' in data)
+          || (data.metadata is map && data.metadata.size() <= 20))
+        && isRecentTimestamp(data.createdAt);
+    }
+
+    // ---------- Membership dan profil user ----------
+
+    match /memberships/{membershipId} {
+      // User membaca membership sendiri; admin membaca membership masjidnya.
+      allow get: if signedIn()
+        && (resource.data.uid == request.auth.uid
+          || isAdmin(resource.data.mosqueId));
+
+      // Query daftar pengurus hanya untuk admin masjid terkait.
+      // Query wajib difilter mosqueId == masjid admin tersebut.
+      allow list: if signedIn()
+        && resource.data.mosqueId is string
+        && isAdmin(resource.data.mosqueId);
+
+      // Bootstrap membership pertama tidak melalui client rules:
+      // gunakan Firebase Console/Admin SDK sesuai BOOTSTRAP-ADMIN.md.
+      allow create: if isAdmin(request.resource.data.mosqueId)
+        && validMembership(request.resource.data, membershipId);
+
+      allow update: if isAdmin(resource.data.mosqueId)
+        && validMembership(request.resource.data, membershipId)
+        && unchanged(['uid', 'mosqueId', 'createdAt'])
+        // Cegah admin mengunci dirinya sendiri keluar dari sistem.
+        && !(resource.data.uid == request.auth.uid
+          && (request.resource.data.role != 'admin'
+            || request.resource.data.isActive != true));
+
+      allow delete: if isAdmin(resource.data.mosqueId)
+        && resource.data.uid != request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && validUserProfile(request.resource.data, uid);
+      allow list, delete: if false;
+    }
+
+    // ---------- Data per masjid ----------
+
+    match /mosques/{mosqueId} {
+      // Dokumen root tidak dipakai sebagai data publik.
+      allow read, write: if false;
+
+      match /meta/config {
+        allow get: if resource.data.mosqueId == mosqueId;
+        allow list: if false;
+
+        // Pembuatan awal config hanya admin (atau seed Admin SDK).
+        allow create: if isAdmin(mosqueId)
+          && validConfig(request.resource.data, mosqueId)
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid);
+
+        // Humas boleh mengubah profil/konten, tetapi perubahan finance
+        // (rekening, QRIS, saldo awal) hanya admin.
+        allow update: if isContentManager(mosqueId)
+          && validConfig(request.resource.data, mosqueId)
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid)
+          && unchanged(['mosqueId'])
+          && (unchanged(['finance']) || isAdmin(mosqueId));
+
+        allow delete: if false;
+      }
+
+      match /meta/dashboard_summary {
+        allow get: if resource.data.mosqueId == mosqueId;
+        allow list: if false;
+
+        allow create, update: if isFinance(mosqueId)
+          && validDashboardSummary(request.resource.data, mosqueId)
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid);
+
+        allow delete: if false;
+      }
+
+      // Dokumen meta lain tidak dikenal: tolak.
+      match /meta/{documentId} {
+        allow read, write: if false;
+      }
+
+      match /banners/{bannerId} {
+        allow get: if resource.data.mosqueId == mosqueId
+          && (resource.data.isActive == true || isMember(mosqueId));
+        allow list: if resource.data.mosqueId == mosqueId
+          && (resource.data.isActive == true || isMember(mosqueId));
+
+        allow create: if validBanner(request.resource.data, mosqueId)
+          && request.resource.data.createdBy == request.auth.uid
+          && (isContentManager(mosqueId)
+            || (roleIn(mosqueId, ['remaja'])
+              && request.resource.data.isActive == false));
+
+        allow update: if validBanner(request.resource.data, mosqueId)
+          && unchanged(['mosqueId', 'createdAt', 'createdBy'])
+          && (isContentManager(mosqueId)
+            || (roleIn(mosqueId, ['remaja'])
+              && resource.data.createdBy == request.auth.uid
+              && resource.data.isActive == false
+              && request.resource.data.isActive == false));
+
+        allow delete: if isContentManager(mosqueId);
+      }
+
+      match /events/{eventId} {
+        allow get: if resource.data.mosqueId == mosqueId
+          && (resource.data.isActive == true || isMember(mosqueId));
+        allow list: if resource.data.mosqueId == mosqueId
+          && (resource.data.isActive == true || isMember(mosqueId));
+
+        allow create: if validEvent(request.resource.data, mosqueId)
+          && request.resource.data.createdBy == request.auth.uid
+          && (isContentManager(mosqueId)
+            || (roleIn(mosqueId, ['remaja'])
+              && request.resource.data.isActive == false));
+
+        allow update: if validEvent(request.resource.data, mosqueId)
+          && unchanged(['mosqueId', 'createdAt', 'createdBy'])
+          && (isContentManager(mosqueId)
+            || (roleIn(mosqueId, ['remaja'])
+              && resource.data.createdBy == request.auth.uid
+              && resource.data.isActive == false
+              && request.resource.data.isActive == false));
+
+        allow delete: if isContentManager(mosqueId);
+      }
+
+      match /friday_officers/{officerId} {
+        allow get, list: if resource.data.mosqueId == mosqueId;
+
+        allow create: if isContentManager(mosqueId)
+          && validFridayOfficer(request.resource.data, mosqueId)
+          && request.resource.data.createdBy == request.auth.uid;
+
+        allow update: if isContentManager(mosqueId)
+          && validFridayOfficer(request.resource.data, mosqueId)
+          && unchanged(['mosqueId', 'createdAt', 'createdBy']);
+
+        allow delete: if isContentManager(mosqueId);
+      }
+
+      match /public_transactions/{transactionId} {
+        allow get, list: if resource.data.mosqueId == mosqueId
+          && resource.data.status in ['posted', 'void'];
+
+        allow create: if isFinance(mosqueId)
+          && validPublicTransaction(request.resource.data, mosqueId);
+
+        // Nominal/pos/tanggal tidak diubah diam-diam. Koreksi nominal harus
+        // melalui void transaksi lama + transaksi baru.
+        allow update: if isFinance(mosqueId)
+          && validPublicTransaction(request.resource.data, mosqueId)
+          && unchanged([
+            'mosqueId', 'type', 'fundId', 'amount', 'date', 'createdAt'
+          ])
+          && changedOnly(['category', 'description', 'status', 'updatedAt'])
+          && (resource.data.status == 'posted'
+            || request.resource.data.status == 'void');
+
+        allow delete: if false;
+      }
+
+      match /transactions/{transactionId} {
+        allow get, list: if isFinance(mosqueId);
+
+        allow create: if isFinance(mosqueId)
+          && validTransaction(request.resource.data, mosqueId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.status == 'posted'
+          && !('voidReason' in request.resource.data)
+          && (request.resource.data.source == 'manual'
+            || transactionId == 'infaq_' + request.resource.data.referenceId);
+
+        // Dua jenis update saja:
+        // 1) koreksi deskriptif saat posted, tanpa mengubah nominal/pos/tanggal;
+        // 2) void beralasan. Dokumen void sesudah itu terkunci.
+        allow update: if isFinance(mosqueId)
+          && validTransaction(request.resource.data, mosqueId)
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid)
+          && unchanged([
+            'mosqueId', 'type', 'fundId', 'amount', 'date',
+            'source', 'referenceId', 'createdAt', 'createdBy'
+          ])
+          && (
+            (resource.data.status == 'posted'
+              && request.resource.data.status == 'posted'
+              && changedOnly([
+                'category', 'description', 'method', 'donorName',
+                'proofUrl', 'updatedAt', 'updatedBy'
+              ]))
+            || (resource.data.status == 'posted'
+              && request.resource.data.status == 'void'
+              && isNonEmptyString(request.resource.data.voidReason, 500)
+              && changedOnly([
+                'status', 'voidReason', 'updatedAt', 'updatedBy'
+              ]))
+          );
+
+        allow delete: if false;
+      }
+
+      match /pending_infaq/{pendingId} {
+        // Jamaah anonim hanya membuat; tidak membaca antrean orang lain.
+        allow create: if validPendingInfaqCreate(
+          request.resource.data, mosqueId
+        );
+
+        allow get, list: if isFinance(mosqueId);
+
+        allow update: if isFinance(mosqueId)
+          && resource.data.status == 'pending'
+          && validPendingInfaqReview(request.resource.data, mosqueId)
+          && changedOnly([
+            'status', 'reviewedBy', 'reviewedAt', 'rejectionReason', 'updatedAt'
+          ])
+          && (request.resource.data.status == 'rejected'
+            || approvedInfaqTransactionExists(mosqueId, pendingId));
+
+        allow delete: if false;
+      }
+
+      match /audit_logs/{logId} {
+        allow get, list: if isAdmin(mosqueId);
+
+        allow create: if isMember(mosqueId)
+          && validAuditLog(request.resource.data, mosqueId);
+
+        allow update, delete: if false;
+      }
+
+      // Semua subkoleksi lain di bawah masjid ditolak.
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // Tolak semua path lain.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

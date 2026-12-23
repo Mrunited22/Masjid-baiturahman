@@ -75,6 +75,39 @@ export function fallbackData(notice = 'Menampilkan data contoh. Data asli akan t
         { id: 'contoh-3', name: 'Nama Humas (contoh)', role: 'Humas' },
       ],
       facilities: ['Ruang shalat utama', 'Tempat wudhu', 'Toilet', 'Parkir', 'Perpustakaan kecil'],
+      content: {
+        announcement: 'Contoh pengumuman — ganti melalui aplikasi admin.',
+        hadith: {
+          arabic: 'تَبَسُّمُكَ فِي وَجْهِ أَخِيكَ صَدَقَةٌ',
+          text: 'Senyummu di hadapan saudaramu adalah sedekah.',
+          source: 'HR. Tirmidzi',
+        },
+        youtubeVideos: [
+          {
+            id: 'contoh-video-1', title: 'Contoh Video Kajian', speaker: 'Pemateri Contoh',
+            duration: '42 Menit', url: '', kind: 'full',
+          },
+          {
+            id: 'contoh-video-2', title: 'Contoh Cuplikan Kajian', speaker: 'Cuplikan Contoh',
+            duration: '58 Detik', url: '', kind: 'shorts',
+          },
+        ],
+        services: [
+          { id: 'contoh-layanan-1', icon: '🚑', title: 'Ambulans 24 Jam', description: 'Contoh layanan — atur melalui admin.', url: '' },
+          { id: 'contoh-layanan-2', icon: '🕊️', title: 'Layanan Jenazah', description: 'Contoh layanan — atur melalui admin.', url: '' },
+          { id: 'contoh-layanan-3', icon: '📖', title: 'TPA / TPQ', description: 'Contoh jadwal — atur melalui admin.', url: '' },
+          { id: 'contoh-layanan-4', icon: '🏛️', title: 'Pinjam Aula', description: 'Contoh layanan — atur melalui admin.', url: '' },
+        ],
+        lostItems: [
+          { id: 'contoh-barang-1', title: 'Contoh barang tertinggal', detail: 'Ganti melalui aplikasi admin.', date: '' },
+        ],
+        donationItems: [
+          { id: 'contoh-donasi-1', name: 'Air mineral dus (contoh)', qty: '6 Dus' },
+          { id: 'contoh-donasi-2', name: 'Mushaf Al-Qur’an tajwid (contoh)', qty: '15 Eks' },
+        ],
+        renovation: { title: 'Contoh target renovasi', current: 34500000, target: 50000000 },
+        ambulancePhone: '',
+      },
     },
     summary: {
       mosqueId: 'masjid-pilot',

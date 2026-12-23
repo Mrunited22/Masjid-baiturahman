@@ -58,6 +58,8 @@ check(!/allow\s+write:\s*if\s+true/.test(rules), 'Rules mengandung allow write: 
 check(rules.includes("request.resource.data.createdBy == request.auth.uid"), 'Validasi createdBy == uid tidak ditemukan');
 check(rules.includes("approvedInfaqTransactionExists"), 'Pengaman persetujuan infaq deterministik tidak ditemukan');
 check(rules.includes("unchanged(['finance']) || isAdmin(mosqueId)"), 'Pengaman finance admin-only tidak ditemukan');
+check(rules.includes('function validPortalContent(content)'), 'Validasi content portal tidak ditemukan');
+check(rules.includes("!('content' in data) || validPortalContent(data.content)"), 'Content portal belum opsional di validConfig');
 
 if (firebaseJson) {
   check(Boolean(firebaseJson.firestore), 'firebase.json tidak memiliki firestore');
@@ -78,6 +80,10 @@ if (seed) {
   check(!seedText.includes('password'), 'Seed mengandung kata password');
   check(!seedText.includes('private_key'), 'Seed mengandung private_key');
   check(!seedText.includes('public_transactions'), 'Seed sengaja tidak boleh memuat transaksi publik contoh');
+  const seedConfig = (seed.documents || []).find((doc) => doc.path.endsWith('/meta/config'))?.data;
+  check(Boolean(seedConfig?.content), 'Seed config belum memiliki content portal kosong');
+  check(Array.isArray(seedConfig?.content?.youtubeVideos), 'Seed content.youtubeVideos bukan array');
+  check(seedConfig?.content?.renovation?.current === 0 && seedConfig?.content?.renovation?.target === 0, 'Seed target renovasi harus nol');
 }
 
 if (failures.length) {

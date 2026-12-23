@@ -5,7 +5,7 @@ import {
 } from 'firebase/firestore';
 import { fallbackData } from './fallback';
 import type {
-  Banner, DashboardSummary, FridayOfficer, FundId, MosqueConfig,
+  Banner, DashboardSummary, FridayOfficer, FundId, MosqueConfig, MosqueContent,
   MosqueEvent, PortalData, PublicTransaction,
 } from './types';
 
@@ -51,6 +51,76 @@ function num(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function safeUrl(value: unknown): string {
+  const url = str(value).trim();
+  return /^(https?:\/\/|tel:|mailto:)/i.test(url) ? url : '';
+}
+
+function mergeContent(raw: unknown): MosqueContent | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const value = raw as Record<string, unknown>;
+  const hadith = record(value.hadith);
+  const renovation = record(value.renovation);
+  const list = (input: unknown): Record<string, unknown>[] => (
+    Array.isArray(input) ? input.map(record).filter((item) => Object.keys(item).length > 0) : []
+  );
+
+  return {
+    announcement: str(value.announcement),
+    hadith: (str(hadith.arabic) || str(hadith.text) || str(hadith.source))
+      ? { arabic: str(hadith.arabic), text: str(hadith.text), source: str(hadith.source) }
+      : undefined,
+    youtubeVideos: list(value.youtubeVideos)
+      .map((item, index) => ({
+        id: str(item.id, `video-${index + 1}`),
+        title: str(item.title),
+        speaker: str(item.speaker),
+        duration: str(item.duration),
+        url: safeUrl(item.url),
+        kind: item.kind === 'shorts' ? 'shorts' as const : 'full' as const,
+      }))
+      .filter((item) => item.title),
+    services: list(value.services)
+      .map((item, index) => ({
+        id: str(item.id, `layanan-${index + 1}`),
+        icon: str(item.icon),
+        title: str(item.title),
+        description: str(item.description),
+        url: safeUrl(item.url),
+      }))
+      .filter((item) => item.title),
+    lostItems: list(value.lostItems)
+      .map((item, index) => ({
+        id: str(item.id, `barang-${index + 1}`),
+        title: str(item.title),
+        detail: str(item.detail),
+        date: str(item.date),
+      }))
+      .filter((item) => item.title),
+    donationItems: list(value.donationItems)
+      .map((item, index) => ({
+        id: str(item.id, `donasi-${index + 1}`),
+        name: str(item.name),
+        qty: str(item.qty),
+      }))
+      .filter((item) => item.name),
+    renovation: str(renovation.title)
+      ? {
+          title: str(renovation.title),
+          current: Math.max(0, num(renovation.current)),
+          target: Math.max(0, num(renovation.target)),
+        }
+      : undefined,
+    ambulancePhone: str(value.ambulancePhone),
+  };
+}
+
 function mergeConfig(raw: Record<string, unknown> | undefined, base: MosqueConfig): MosqueConfig {
   if (!raw) return base;
   const merged = {
@@ -76,6 +146,8 @@ function mergeConfig(raw: Record<string, unknown> | undefined, base: MosqueConfi
     theme: { ...base.theme, ...((raw.theme as object) ?? {}) },
   } as MosqueConfig;
   merged.mosqueId = MOSQUE_ID;
+  // Config Firestore lama tanpa content tidak boleh mewarisi contoh fallback.
+  merged.content = mergeContent(raw.content);
   if (!Array.isArray(merged.boardMembers)) merged.boardMembers = base.boardMembers;
   if (!Array.isArray(merged.facilities)) merged.facilities = base.facilities;
   if (!Array.isArray(merged.finance.funds) || merged.finance.funds.length === 0) {
@@ -244,9 +316,11 @@ export async function loadPortalData(): Promise<PortalData> {
     const data: PortalData = {
       config,
       summary,
-      banners: banners.length ? banners : fallback.banners,
-      events: events.length ? events : fallback.events,
-      fridayOfficers: fridayOfficers.length ? fridayOfficers : fallback.fridayOfficers,
+      banners: configSnap.exists() ? banners : (banners.length ? banners : fallback.banners),
+      events: configSnap.exists() ? events : (events.length ? events : fallback.events),
+      fridayOfficers: configSnap.exists()
+        ? fridayOfficers
+        : (fridayOfficers.length ? fridayOfficers : fallback.fridayOfficers),
       transactions,
       source: 'firestore',
       notice: config.isExampleData
