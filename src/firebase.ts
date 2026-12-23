@@ -129,10 +129,10 @@ export async function loadPortalData(): Promise<PortalData> {
     const [configSnap, summarySnap, bannersSnap, eventsSnap, officersSnap, trxSnap] = await Promise.all([
       getDoc(doc(firestore, ...base, 'meta', 'config')),
       getDoc(doc(firestore, ...base, 'meta', 'dashboard_summary')),
-      getDocs(query(collection(firestore, ...base, 'banners'), where('isActive', '==', true), limit(20))),
-      getDocs(query(collection(firestore, ...base, 'events'), where('isActive', '==', true), limit(50))),
-      getDocs(query(collection(firestore, ...base, 'friday_officers'), limit(20))),
-      getDocs(query(collection(firestore, ...base, 'public_transactions'), where('status', 'in', ['posted', 'void']), limit(50))),
+      getDocs(query(collection(firestore, ...base, 'banners'), where('mosqueId', '==', MOSQUE_ID), where('isActive', '==', true), limit(20))),
+      getDocs(query(collection(firestore, ...base, 'events'), where('mosqueId', '==', MOSQUE_ID), where('isActive', '==', true), limit(50))),
+      getDocs(query(collection(firestore, ...base, 'friday_officers'), where('mosqueId', '==', MOSQUE_ID), limit(20))),
+      getDocs(query(collection(firestore, ...base, 'public_transactions'), where('mosqueId', '==', MOSQUE_ID), where('status', 'in', ['posted', 'void']), limit(50))),
     ]);
 
     const config = mergeConfig(
