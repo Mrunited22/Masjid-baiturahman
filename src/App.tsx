@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarDays, ChevronLeft, ChevronRight, Copy, HandHeart, Home, Info,
-  MapPin, MessageCircle, Moon, Monitor, Sun, Type, Wallet,
+  CalendarDays, ChevronDown, ChevronRight, Copy, Download, HandHeart, Home, Info,
+  MapPin, MessageCircle, Monitor, Moon, Play, Settings, Sun, TrendingUp, Type, Users, Wallet,
 } from 'lucide-react';
 
 import { fallbackData } from './fallback';
@@ -11,7 +11,7 @@ import {
 } from './prayer';
 import type { FundId, PortalData } from './types';
 
-type Tab = 'beranda' | 'kas' | 'jadwal' | 'infaq' | 'profil';
+type Tab = 'beranda' | 'kas' | 'media' | 'infaq' | 'profil';
 
 const rupiah = new Intl.NumberFormat('id-ID', {
   style: 'currency', currency: 'IDR', maximumFractionDigits: 0,
@@ -92,76 +92,76 @@ export default function App() {
 
   if (tv) return <TvScreen data={data} />;
 
-  return (
-    <div className="shell">
-      <header className="topbar">
-        <div className="brand">
-          {data.config.profile.logoUrl
-            ? <img src={data.config.profile.logoUrl} alt="" className="brand-logo" />
-            : <span className="brand-mark" aria-hidden="true">۞</span>}
-          <div>
-            <strong>{data.config.profile.name}</strong>
-            <span>{data.config.profile.city}</span>
-          </div>
-        </div>
-        <div className="topbar-actions">
-          <button
-            type="button" className="icon-btn" aria-pressed={largeText}
-            aria-label={largeText ? 'Matikan huruf besar' : 'Nyalakan huruf besar'}
-            title="Huruf besar" onClick={() => setLargeText((v) => !v)}
-          >
-            <Type size={20} />
-          </button>
-          <button
-            type="button" className="icon-btn" aria-pressed={dark}
-            aria-label={dark ? 'Mode terang' : 'Mode gelap'}
-            title={dark ? 'Mode terang' : 'Mode gelap'} onClick={() => setDark((v) => !v)}
-          >
-            {dark ? <Sun size={20} /> : <Moon size={20} />}
-          </button>
-          <a className="icon-btn" href="#/tv" aria-label="Buka mode TV" title="Mode TV">
-            <Monitor size={20} />
-          </a>
-        </div>
-      </header>
+  const waDigits = data.config.profile.whatsappHumas.replace(/[^\d]/g, '');
 
-      <div className={`notice ${data.source === 'firestore' ? 'notice-ok' : ''}`} role="status">
-        <Info size={16} aria-hidden="true" />
-        <span>{loading ? 'Memuat data masjid…' : data.notice}</span>
+  return (
+    <div className="portal-wrap">
+      <div className="mode-bar">
+        <div className="mode-brand">
+          <span className="bkm-badge">BKM</span>
+          <span>{data.config.profile.name}</span>
+        </div>
+        <nav className="mode-switch" aria-label="Pindah mode">
+          <span className="mode-btn active" aria-current="page">Jamaah</span>
+          <a className="mode-btn" href="?tv=1">TV Masjid</a>
+          <a className="mode-btn" href="https://admin-baiturrahman.pages.dev" target="_blank" rel="noreferrer">
+            <Settings size={14} aria-hidden="true" /> Pengurus
+          </a>
+        </nav>
       </div>
 
-      <main className="content">
-        {tab === 'beranda' && <HomePage data={data} go={setTab} />}
-        {tab === 'kas' && <CashPage data={data} />}
-        {tab === 'jadwal' && <SchedulePage data={data} />}
-        {tab === 'infaq' && <InfaqPage data={data} />}
-        {tab === 'profil' && <ProfilePage data={data} />}
-      </main>
+      <div className="shell">
+        <Hero data={data} go={setTab} />
 
-      <nav className="bottom-nav" aria-label="Navigasi utama">
-        {([
-          ['beranda', 'Beranda', Home],
-          ['kas', 'Kas', Wallet],
-          ['jadwal', 'Jadwal', CalendarDays],
-          ['infaq', 'Infaq', HandHeart],
-          ['profil', 'Profil', MapPin],
-        ] as const).map(([key, label, Icon]) => (
-          <button
-            key={key} type="button"
-            className={tab === key ? 'nav-item active' : 'nav-item'}
-            aria-current={tab === key ? 'page' : undefined}
-            onClick={() => setTab(key)}
-          >
-            <Icon size={22} aria-hidden="true" />
-            <span>{label}</span>
-          </button>
-        ))}
-      </nav>
+        <div className={`notice ${data.source === 'firestore' ? 'notice-ok' : ''}`} role="status">
+          <Info size={16} aria-hidden="true" />
+          <span>{loading ? 'Memuat data masjid…' : data.notice}</span>
+        </div>
+
+        <main className="content">
+          {tab === 'beranda' && <HomePage data={data} go={setTab} waDigits={waDigits} />}
+          {tab === 'kas' && <CashPage data={data} />}
+          {tab === 'media' && <MediaPage data={data} />}
+          {tab === 'infaq' && <InfaqPage data={data} />}
+          {tab === 'profil' && (
+            <ProfilePage
+              data={data} dark={dark} largeText={largeText}
+              onDark={() => setDark((v) => !v)}
+              onLargeText={() => setLargeText((v) => !v)}
+            />
+          )}
+        </main>
+
+        <nav className="bottom-nav" aria-label="Navigasi utama">
+          {([
+            ['beranda', 'Beranda', Home],
+            ['kas', 'Kas', Wallet],
+            ['media', 'Media', Play],
+            ['infaq', 'Infaq', HandHeart],
+            ['profil', 'Profil', Users],
+          ] as const).map(([key, label, Icon]) => (
+            <button
+              key={key} type="button"
+              className={tab === key ? 'nav-item active' : 'nav-item'}
+              aria-current={tab === key ? 'page' : undefined}
+              onClick={() => setTab(key)}
+            >
+              <Icon size={21} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
     </div>
   );
 }
 
-function PrayerStrip({ data, compact = false }: { data: PortalData; compact?: boolean }) {
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+function Hero({ data, go }: { data: PortalData; go: (tab: Tab) => void }) {
   const now = useNow();
   const tz = data.config.location.timezone;
   const times = useMemo(() => prayerTimesFor(data.config, now), [data.config, now]);
@@ -171,49 +171,105 @@ function PrayerStrip({ data, compact = false }: { data: PortalData; compact?: bo
     [data.config, now],
   );
   const nextEffective = next ?? tomorrow.find((t) => t.key === 'fajr') ?? null;
+  const five = times.filter((t) => t.isPrayer);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches;
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const install = async () => {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+      setInstallPrompt(null);
+    } else {
+      setShowInstallHelp((v) => !v);
+    }
+  };
 
   return (
-    <section className="card prayer-card" aria-label="Jadwal shalat">
-      <div className="prayer-head">
-        <div>
-          <span className="eyebrow">Shalat berikutnya</span>
-          <h2>{nextEffective ? nextEffective.label : '—'}</h2>
-          <p>
-            {nextEffective ? formatTime(nextEffective.date, tz) : ''}
-            {nextEffective?.iqamah ? ` • Iqamah ${formatTime(nextEffective.iqamah, tz)}` : ''}
+    <header className="hero">
+      {data.config.profile.photoUrl && (
+        <img src={data.config.profile.photoUrl} alt="" className="hero-photo" />
+      )}
+      <div className="hero-shade" aria-hidden="true" />
+      <div className="hero-inner">
+        <div className="hero-top">
+          <button type="button" className="hero-brand" onClick={() => go('profil')} aria-label="Buka profil masjid">
+            {data.config.profile.logoUrl
+              ? <img src={data.config.profile.logoUrl} alt="" className="hero-logo" />
+              : <span className="hero-logo-fallback" aria-hidden="true">۞</span>}
+            <span className="hero-brand-text">
+              <strong>{data.config.profile.name}</strong>
+              <small>
+                {data.config.profile.city} • {formatHijri(now, data.config.prayer.hijriAdjustmentDays)}
+              </small>
+            </span>
+          </button>
+          {!standalone && (
+            <button type="button" className="install-btn" onClick={install}>+ Pasang App</button>
+          )}
+        </div>
+
+        {showInstallHelp && (
+          <p className="install-help" role="status">
+            Di Chrome Android: menu ⋮ → “Instal aplikasi”. Di Safari iPhone: Bagikan → “Tambah ke Layar Utama”.
           </p>
-        </div>
-        <div className="countdown" aria-label="Hitung mundur shalat berikutnya">
-          {nextEffective ? countdownText(nextEffective.date, now) : '--:--'}
-        </div>
-      </div>
-      <div className={compact ? 'prayer-grid compact' : 'prayer-grid'}>
-        {times.map((t) => (
-          <div
-            key={t.key}
-            className={`prayer-item ${nextEffective?.key === t.key && next ? 'next' : ''} ${t.isPrayer ? '' : 'muted-item'}`}
-          >
-            <span>{t.label}</span>
-            <strong>{formatTime(t.date, tz)}</strong>
+        )}
+        {data.config.isExampleData && <span className="badge hero-badge">Data contoh</span>}
+
+        <section className="np-card" aria-label="Shalat berikutnya">
+          <div>
+            <span className="np-label">Menuju waktu shalat</span>
+            <strong className="np-name">{nextEffective?.label ?? '—'}</strong>
+            <small>{formatGregorian(now, tz)}</small>
           </div>
-        ))}
+          <div className="np-right">
+            <strong className="np-countdown">
+              {nextEffective ? countdownText(nextEffective.date, now) : '--:--'}
+            </strong>
+            <small>
+              {nextEffective ? `Adzan ${formatTime(nextEffective.date, tz)}` : ''}
+              {nextEffective?.iqamah ? ` • Iqamah ${formatTime(nextEffective.iqamah, tz)}` : ''}
+            </small>
+          </div>
+        </section>
+
+        <div className="prayer-strip" aria-label="Lima waktu shalat">
+          {five.map((t) => (
+            <div key={t.key} className={`p-pill ${nextEffective?.key === t.key && next ? 'next' : ''}`}>
+              <span>{t.label}</span>
+              <strong>{formatTime(t.date, tz)}</strong>
+            </div>
+          ))}
+        </div>
       </div>
-    </section>
+    </header>
   );
 }
 
 function PosterCarousel({ data }: { data: PortalData }) {
   const banners = data.banners.slice(0, 5);
   const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const touchX = useRef<number | null>(null);
 
   useEffect(() => {
-    if (banners.length < 2) return;
+    if (banners.length < 2 || paused) return;
     const id = window.setInterval(
       () => setIndex((i) => (i + 1) % banners.length),
       Math.max(4, data.config.tv.posterDurationSeconds) * 1000,
     );
     return () => window.clearInterval(id);
-  }, [banners.length, data.config.tv.posterDurationSeconds]);
+  }, [banners.length, data.config.tv.posterDurationSeconds, paused]);
 
   if (!banners.length) return null;
   const banner = banners[Math.min(index, banners.length - 1)];
@@ -239,99 +295,129 @@ function PosterCarousel({ data }: { data: PortalData }) {
   );
 
   return (
-    <section className="poster" aria-label="Poster pengumuman">
+    <section
+      className="poster" aria-label="Poster pengumuman"
+      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+      onTouchStart={(e) => { setPaused(true); touchX.current = e.touches[0].clientX; }}
+      onTouchEnd={(e) => {
+        const startX = touchX.current;
+        touchX.current = null;
+        setPaused(false);
+        if (startX === null || banners.length < 2) return;
+        const dx = e.changedTouches[0].clientX - startX;
+        if (Math.abs(dx) < 42) return;
+        setIndex((i) => (i + (dx < 0 ? 1 : -1) + banners.length) % banners.length);
+      }}
+    >
       {banner.linkUrl
         ? <a href={banner.linkUrl} target="_blank" rel="noreferrer">{poster}</a>
         : poster}
       {banners.length > 1 && (
-        <>
-          <button
-            type="button" className="poster-arrow left" aria-label="Poster sebelumnya"
-            onClick={() => setIndex((index - 1 + banners.length) % banners.length)}
-          >
-            <ChevronLeft size={22} />
-          </button>
-          <button
-            type="button" className="poster-arrow right" aria-label="Poster berikutnya"
-            onClick={() => setIndex((index + 1) % banners.length)}
-          >
-            <ChevronRight size={22} />
-          </button>
-          <div className="poster-dots" aria-hidden="true">
-            {banners.map((b, i) => (
-              <span key={b.id} className={i === index ? 'dot active' : 'dot'} />
-            ))}
-          </div>
-        </>
+        <div className="poster-dots" aria-hidden="true">
+          {banners.map((b, i) => (
+            <span key={b.id} className={i === index ? 'dot active' : 'dot'} />
+          ))}
+        </div>
       )}
     </section>
   );
 }
 
-function HomePage({ data, go }: { data: PortalData; go: (tab: Tab) => void }) {
+function HomePage({ data, go, waDigits }: { data: PortalData; go: (tab: Tab) => void; waDigits: string }) {
   const now = useNow(30000);
   const tz = data.config.location.timezone;
   const nextOfficer = data.fridayOfficers.find((o) => o.date >= now.toISOString().slice(0, 10))
     ?? data.fridayOfficers[0];
-  const nextEvent = data.events.find((e) => !e.startsAt || e.startsAt >= now) ?? data.events[0];
+  const upcoming = data.events.filter((e) => !e.startsAt || e.startsAt >= now).slice(0, 2);
+  const shownEvents = upcoming.length ? upcoming : data.events.slice(0, 2);
 
   return (
     <>
-      <section className="hero">
-        {data.config.profile.photoUrl && (
-          <img src={data.config.profile.photoUrl} alt="" className="hero-photo" />
+      <div className="ticker-mini" aria-label="Info masjid">
+        <span className="ticker-badge">INFO</span>
+        <div className="marquee-wrap">
+          <span className="marquee-text">{data.config.tv.runningText}</span>
+        </div>
+      </div>
+
+      <div className="quick-grid" aria-label="Pintasan">
+        <button type="button" className="quick-btn" onClick={() => go('infaq')}>
+          <span className="quick-icon gold"><HandHeart size={19} aria-hidden="true" /></span>
+          <span>Infaq</span>
+        </button>
+        <button type="button" className="quick-btn" onClick={() => go('kas')}>
+          <span className="quick-icon"><TrendingUp size={19} aria-hidden="true" /></span>
+          <span>Kas</span>
+        </button>
+        <button type="button" className="quick-btn" onClick={() => go('media')}>
+          <span className="quick-icon red"><Play size={19} aria-hidden="true" /></span>
+          <span>Media</span>
+        </button>
+        {waDigits ? (
+          <a className="quick-btn" href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer">
+            <span className="quick-icon"><MessageCircle size={19} aria-hidden="true" /></span>
+            <span>WA Humas</span>
+          </a>
+        ) : (
+          <button type="button" className="quick-btn" onClick={() => go('profil')}>
+            <span className="quick-icon"><MessageCircle size={19} aria-hidden="true" /></span>
+            <span>WA Humas</span>
+          </button>
         )}
-        <div className="hero-inner">
-          {data.config.isExampleData && <span className="badge">Data contoh</span>}
-          <h1>{data.config.profile.name}</h1>
-          <p>{data.config.profile.tagline}</p>
-          <div className="hero-dates">
-            <span>{formatGregorian(now, tz)}</span>
-            <span>{formatHijri(now, data.config.prayer.hijriAdjustmentDays)}</span>
+      </div>
+
+      <PosterCarousel data={data} />
+
+      <section className="card kas-highlight" aria-label="Saldo kas masjid">
+        <div className="section-head">
+          <span className="kas-label">Saldo Kas Masjid Saat Ini</span>
+          <button type="button" className="text-btn gold-link" onClick={() => go('kas')}>Rincian →</button>
+        </div>
+        <strong className="kas-big">{rupiah.format(data.summary.totalBalance)}</strong>
+        <div className="kas-row">
+          <div className="kas-box">
+            <small>Pemasukan bulan ini</small>
+            <strong>{rupiah.format(data.summary.monthIncome)}</strong>
+          </div>
+          <div className="kas-box">
+            <small>Pengeluaran bulan ini</small>
+            <strong>{rupiah.format(data.summary.monthExpense)}</strong>
           </div>
         </div>
       </section>
 
-      <PrayerStrip data={data} />
-      <PosterCarousel data={data} />
-
-      <button type="button" className="cash-strip" onClick={() => go('kas')}>
-        <span>
-          <Wallet size={20} aria-hidden="true" />
-          Saldo kas masjid
-        </span>
-        <strong>{rupiah.format(data.summary.totalBalance)}</strong>
-        <ChevronRight size={20} aria-hidden="true" />
-      </button>
-
       {nextOfficer && (
         <section className="card" aria-label="Petugas Jumat terdekat">
           <div className="section-head">
-            <h2>Petugas Jumat</h2>
+            <h2>Petugas Shalat Jumat</h2>
             <span>{formatShortDate(nextOfficer.date)}</span>
           </div>
-          <dl className="officer-grid">
-            <div><dt>Khatib</dt><dd>{nextOfficer.khatib || '—'}</dd></div>
-            <div><dt>Imam</dt><dd>{nextOfficer.imam || '—'}</dd></div>
-            <div><dt>Muadzin</dt><dd>{nextOfficer.muadzin || '—'}</dd></div>
-            <div><dt>Bilal</dt><dd>{nextOfficer.bilal || '—'}</dd></div>
-          </dl>
+          <div className="info-rows">
+            <div className="info-row"><span>Khatib</span><strong>{nextOfficer.khatib || '—'}</strong></div>
+            <div className="info-row"><span>Imam</span><strong>{nextOfficer.imam || '—'}</strong></div>
+            <div className="info-row"><span>Muadzin</span><strong>{nextOfficer.muadzin || '—'}</strong></div>
+            <div className="info-row"><span>Bilal</span><strong>{nextOfficer.bilal || '—'}</strong></div>
+          </div>
         </section>
       )}
 
-      {nextEvent && (
+      {shownEvents.length > 0 && (
         <section className="card" aria-label="Kajian terdekat">
           <div className="section-head">
-            <h2>Kajian terdekat</h2>
-            <button type="button" className="text-btn" onClick={() => go('jadwal')}>Semua jadwal</button>
+            <h2>Kajian Terdekat</h2>
+            <button type="button" className="text-btn" onClick={() => go('media')}>Lihat semua</button>
           </div>
-          <h3 className="event-title">{nextEvent.title}</h3>
-          <p className="muted">
-            {nextEvent.speaker && <>{nextEvent.speaker} • </>}
-            {formatEventDate(nextEvent.startsAt, tz)}
-            {nextEvent.location && <> • {nextEvent.location}</>}
-          </p>
-          {nextEvent.description && <p>{nextEvent.description}</p>}
+          {shownEvents.map((event) => (
+            <article key={event.id} className="event-item">
+              {event.category && <span className="event-tag">{event.category}</span>}
+              <h3 className="event-title">{event.title}</h3>
+              <p className="muted">
+                {event.speaker && <>{event.speaker} • </>}
+                {formatEventDate(event.startsAt, tz)}
+                {event.location && <> • {event.location}</>}
+              </p>
+            </article>
+          ))}
         </section>
       )}
     </>
@@ -339,41 +425,118 @@ function HomePage({ data, go }: { data: PortalData; go: (tab: Tab) => void }) {
 }
 
 function CashPage({ data }: { data: PortalData }) {
+  const [filter, setFilter] = useState<'all' | 'income' | 'expense'>('all');
+  const [fundFilter, setFundFilter] = useState<'all' | FundId>('all');
+  const maxBalance = Math.max(1, ...data.config.finance.funds.map((f) => Math.abs(data.summary.balances[f.id] ?? 0)));
+  const monthMax = Math.max(1, data.summary.monthIncome, data.summary.monthExpense);
+  const shown = data.transactions.filter((t) =>
+    (filter === 'all' || t.type === filter) && (fundFilter === 'all' || t.fundId === fundFilter));
+
   return (
     <>
       <h1 className="page-title">Kas Masjid</h1>
       {data.config.isExampleData && (
         <p className="inline-note">Angka di halaman ini masih data contoh untuk uji tampilan.</p>
       )}
-      <section className="card total-card" aria-label="Total saldo">
-        <span>Total saldo</span>
-        <strong>{rupiah.format(data.summary.totalBalance)}</strong>
-        <div className="month-row">
-          <span>Pemasukan bulan ini<br /><b className="income">{rupiah.format(data.summary.monthIncome)}</b></span>
-          <span>Pengeluaran bulan ini<br /><b className="expense">{rupiah.format(data.summary.monthExpense)}</b></span>
+
+      <section className="card kas-highlight" aria-label="Total saldo">
+        <span className="kas-label">Total Saldo Terverifikasi</span>
+        <strong className="kas-big">{rupiah.format(data.summary.totalBalance)}</strong>
+        <div className="kas-row">
+          <div className="kas-box">
+            <small>Total masuk bulan ini</small>
+            <strong>{rupiah.format(data.summary.monthIncome)}</strong>
+          </div>
+          <div className="kas-box">
+            <small>Total keluar bulan ini</small>
+            <strong>{rupiah.format(data.summary.monthExpense)}</strong>
+          </div>
         </div>
       </section>
 
-      <section className="fund-grid" aria-label="Saldo per pos dana">
-        {data.config.finance.funds.map((fund) => (
-          <article key={fund.id} className="card fund-card">
-            <span>{fund.name}</span>
-            <strong>{rupiah.format(data.summary.balances[fund.id] ?? 0)}</strong>
-          </article>
-        ))}
-      </section>
+      <details className="door">
+        <summary>
+          <span>
+            Lihat Grafik & Pos Dana
+            <small>Komposisi saldo per pos dan arus bulan ini</small>
+          </span>
+          <ChevronDown size={20} aria-hidden="true" />
+        </summary>
+        <div className="door-body card">
+          <div className="fund-grid">
+            {data.config.finance.funds.map((fund) => (
+              <article key={fund.id} className="pos-mini">
+                <span>{fund.name}</span>
+                <strong>{rupiah.format(data.summary.balances[fund.id] ?? 0)}</strong>
+              </article>
+            ))}
+          </div>
+          <div className="bar-chart" aria-label="Grafik saldo per pos dana">
+            {data.config.finance.funds.map((fund) => (
+              <div key={fund.id} className="bar-row">
+                <span>{fund.name}</span>
+                <div className="bar-track">
+                  <div
+                    className="bar-fill"
+                    style={{ width: `${Math.max(2, (Math.abs(data.summary.balances[fund.id] ?? 0) / maxBalance) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="bar-chart" aria-label="Grafik masuk dan keluar bulan ini">
+            <div className="bar-row">
+              <span>Masuk</span>
+              <div className="bar-track">
+                <div className="bar-fill income-fill" style={{ width: `${(data.summary.monthIncome / monthMax) * 100}%` }} />
+              </div>
+            </div>
+            <div className="bar-row">
+              <span>Keluar</span>
+              <div className="bar-track">
+                <div className="bar-fill expense-fill" style={{ width: `${(data.summary.monthExpense / monthMax) * 100}%` }} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
 
       <section className="card" aria-label="Transaksi publik terakhir">
-        <h2>Transaksi terakhir</h2>
-        {data.transactions.length === 0 && <p className="muted">Belum ada transaksi publik.</p>}
+        <h2>Riwayat Transaksi</h2>
+        <div className="chips" role="group" aria-label="Filter jenis transaksi">
+          {([['all', 'Semua'], ['income', 'Masuk'], ['expense', 'Keluar']] as const).map(([key, label]) => (
+            <button
+              key={key} type="button"
+              className={filter === key ? 'chip active' : 'chip'}
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+          <select
+            className="fund-select" value={fundFilter} aria-label="Filter pos dana"
+            onChange={(e) => setFundFilter(e.target.value as 'all' | FundId)}
+          >
+            <option value="all">Semua pos</option>
+            {data.config.finance.funds.map((fund) => (
+              <option key={fund.id} value={fund.id}>{fund.name}</option>
+            ))}
+          </select>
+        </div>
+        {shown.length === 0 && <p className="muted">Belum ada transaksi publik pada filter ini.</p>}
         <ul className="trx-list">
-          {data.transactions.map((trx) => (
+          {shown.map((trx) => (
             <li key={trx.id}>
-              <div>
+              <span className={`tx-dot ${trx.type === 'income' ? 'in' : 'out'}`} aria-hidden="true">
+                {trx.type === 'income' ? '↓' : '↑'}
+              </span>
+              <div className="tx-main">
                 <strong>{trx.description || trx.category || 'Transaksi'}</strong>
                 <span>
                   {formatShortDate(trx.date)} • {fundName(data, trx.fundId)}
                   {trx.category ? ` • ${trx.category}` : ''}
+                  {trx.status === 'void' ? ' • Dibatalkan' : ''}
                 </span>
               </div>
               <b className={trx.type === 'income' ? 'income' : 'expense'}>
@@ -391,48 +554,72 @@ function CashPage({ data }: { data: PortalData }) {
   );
 }
 
-function SchedulePage({ data }: { data: PortalData }) {
+function MediaPage({ data }: { data: PortalData }) {
   const tz = data.config.location.timezone;
+  const videoEnabled = Boolean(data.config.features.youtube);
+  const hadithEnabled = Boolean(data.config.features.dailyHadith);
   return (
     <>
-      <h1 className="page-title">Jadwal</h1>
-      <PrayerStrip data={data} compact />
+      <h1 className="page-title">Media</h1>
+
+      <PosterCarousel data={data} />
 
       <section className="card" aria-label="Daftar kajian dan agenda">
-        <h2>Kajian & agenda</h2>
+        <div className="section-head">
+          <h2><CalendarDays size={19} aria-hidden="true" /> Jadwal Kajian & Agenda</h2>
+        </div>
         {data.events.length === 0 && <p className="muted">Belum ada jadwal kajian.</p>}
-        <ul className="event-list">
-          {data.events.map((event) => (
-            <li key={event.id}>
-              <strong>{event.title}</strong>
-              <span>
-                {formatEventDate(event.startsAt, tz)}
-                {event.speaker ? ` • ${event.speaker}` : ''}
-                {event.location ? ` • ${event.location}` : ''}
-                {event.recurrence === 'weekly' ? ' • Setiap pekan' : ''}
-                {event.recurrence === 'monthly' ? ' • Setiap bulan' : ''}
-              </span>
-              {event.description && <p>{event.description}</p>}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="card" aria-label="Petugas Jumat">
-        <h2>Petugas Jumat</h2>
-        {data.fridayOfficers.length === 0 && <p className="muted">Belum ada data petugas Jumat.</p>}
-        {data.fridayOfficers.map((officer) => (
-          <article key={officer.id} className="officer-block">
-            <h3>{formatShortDate(officer.date)}</h3>
-            <dl className="officer-grid">
-              <div><dt>Khatib</dt><dd>{officer.khatib || '—'}</dd></div>
-              <div><dt>Imam</dt><dd>{officer.imam || '—'}</dd></div>
-              <div><dt>Muadzin</dt><dd>{officer.muadzin || '—'}</dd></div>
-              <div><dt>Bilal</dt><dd>{officer.bilal || '—'}</dd></div>
-            </dl>
-            {officer.notes && <p className="muted">{officer.notes}</p>}
+        {data.events.map((event) => (
+          <article key={event.id} className="event-item">
+            {event.category && <span className="event-tag">{event.category}</span>}
+            <h3 className="event-title">{event.title}</h3>
+            <p className="muted">
+              {formatEventDate(event.startsAt, tz)}
+              {event.speaker ? ` • ${event.speaker}` : ''}
+              {event.location ? ` • ${event.location}` : ''}
+              {event.recurrence === 'weekly' ? ' • Setiap pekan' : ''}
+              {event.recurrence === 'monthly' ? ' • Setiap bulan' : ''}
+            </p>
+            {event.description && <p>{event.description}</p>}
           </article>
         ))}
+      </section>
+
+      <details className="door">
+        <summary>
+          <span>
+            Petugas Shalat Jumat
+            <small>Jadwal khatib, imam, muadzin, dan bilal</small>
+          </span>
+          <ChevronDown size={20} aria-hidden="true" />
+        </summary>
+        <div className="door-body card">
+          {data.fridayOfficers.length === 0 && <p className="muted">Belum ada data petugas Jumat.</p>}
+          {data.fridayOfficers.map((officer) => (
+            <article key={officer.id} className="officer-block">
+              <h3>{formatShortDate(officer.date)}</h3>
+              <div className="info-rows">
+                <div className="info-row"><span>Khatib</span><strong>{officer.khatib || '—'}</strong></div>
+                <div className="info-row"><span>Imam</span><strong>{officer.imam || '—'}</strong></div>
+                <div className="info-row"><span>Muadzin</span><strong>{officer.muadzin || '—'}</strong></div>
+                <div className="info-row"><span>Bilal</span><strong>{officer.bilal || '—'}</strong></div>
+              </div>
+              {officer.notes && <p className="muted">{officer.notes}</p>}
+            </article>
+          ))}
+        </div>
+      </details>
+
+      <section className="card media-placeholder" aria-label="Video dan renungan">
+        <span className="quick-icon red"><Play size={20} aria-hidden="true" /></span>
+        <div>
+          <h2>Video & Renungan</h2>
+          <p className="muted">
+            {videoEnabled || hadithEnabled
+              ? 'Fitur sudah diaktifkan, tetapi kontennya belum diisi melalui aplikasi admin.'
+              : 'Belum diaktifkan admin. Nanti video kajian dan renungan harian tampil di sini.'}
+          </p>
+        </div>
       </section>
     </>
   );
@@ -534,7 +721,10 @@ function InfaqPage({ data }: { data: PortalData }) {
           <div className="qris-box">
             <img src={finance.qrisImageUrl} alt="QRIS resmi masjid" />
             {finance.qrisMerchantName && <strong>{finance.qrisMerchantName}</strong>}
-            <span className="muted">Pindai dengan aplikasi pembayaran Anda, lalu isi konfirmasi di bawah.</span>
+            <span className="muted">Pindai dengan aplikasi pembayaran Anda, lalu isi konfirmasi di bawah. Periksa nama merchant resmi sebelum membayar.</span>
+            <a className="secondary-btn" href={finance.qrisImageUrl} download target="_blank" rel="noreferrer">
+              <Download size={17} aria-hidden="true" /> Unduh QRIS
+            </a>
           </div>
         )}
         {finance.bankAccounts.map((account) => (
@@ -549,7 +739,15 @@ function InfaqPage({ data }: { data: PortalData }) {
         ))}
       </section>
 
-      <section className="card" aria-label="Form konfirmasi infaq">
+      <details className="door">
+        <summary>
+          <span>
+            Sudah Transfer? Konfirmasi Infaq
+            <small>Kirim catatan agar diperiksa bendahara</small>
+          </span>
+          <ChevronDown size={20} aria-hidden="true" />
+        </summary>
+        <section className="door-body card" aria-label="Form konfirmasi infaq">
         <h2>Konfirmasi infaq</h2>
         <p className="muted">
           Isi setelah transfer. Konfirmasi masuk antrean pemeriksaan bendahara dan belum langsung
@@ -630,11 +828,17 @@ function InfaqPage({ data }: { data: PortalData }) {
           )}
         </form>
       </section>
+      </details>
     </>
   );
 }
 
-function ProfilePage({ data }: { data: PortalData }) {
+function ProfilePage({
+  data, dark, largeText, onDark, onLargeText,
+}: {
+  data: PortalData; dark: boolean; largeText: boolean;
+  onDark: () => void; onLargeText: () => void;
+}) {
   const { profile } = data.config;
   const waDigits = profile.whatsappHumas.replace(/[^\d]/g, '');
   const mapsHref = profile.mapsUrl
@@ -643,7 +847,7 @@ function ProfilePage({ data }: { data: PortalData }) {
   return (
     <>
       <h1 className="page-title">Profil Masjid</h1>
-      <section className="card">
+      <section className="card profile-head">
         {profile.photoUrl && <img src={profile.photoUrl} alt="" className="profile-photo" />}
         <h2>{profile.name}</h2>
         <p>{profile.tagline}</p>
@@ -657,7 +861,7 @@ function ProfilePage({ data }: { data: PortalData }) {
           {waDigits
             ? (
               <a
-                className="secondary-btn"
+                className="primary-btn wa-btn"
                 href={`https://wa.me/${waDigits}`}
                 target="_blank" rel="noreferrer"
               >
@@ -668,31 +872,85 @@ function ProfilePage({ data }: { data: PortalData }) {
         </div>
       </section>
 
-      <section className="card" aria-label="Sejarah masjid">
-        <h2>Sejarah</h2>
-        <p>{profile.history || 'Sejarah masjid akan diisi melalui aplikasi admin.'}</p>
-      </section>
+      <div className="menu-group">
+        <details className="menu-door">
+          <summary>
+            <span>Alamat & Google Maps<small>{profile.address}</small></span>
+            <ChevronDown size={19} aria-hidden="true" />
+          </summary>
+          <div className="menu-body">
+            <p>{profile.address}, {profile.city}, {profile.province}</p>
+            <a className="secondary-btn" href={mapsHref} target="_blank" rel="noreferrer">
+              <MapPin size={17} aria-hidden="true" /> Buka Google Maps
+            </a>
+          </div>
+        </details>
 
-      <section className="card" aria-label="Struktur DKM">
-        <h2>Struktur DKM</h2>
-        {data.config.boardMembers.length === 0 && <p className="muted">Belum ada data pengurus.</p>}
-        <ul className="board-list">
-          {data.config.boardMembers.map((member) => (
-            <li key={member.id}>
-              <strong>{member.name}</strong>
-              <span>{member.role}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+        <details className="menu-door">
+          <summary>
+            <span>Sejarah Masjid<small>Perjalanan dan cerita masjid</small></span>
+            <ChevronDown size={19} aria-hidden="true" />
+          </summary>
+          <div className="menu-body">
+            <p>{profile.history || 'Sejarah masjid akan diisi melalui aplikasi admin.'}</p>
+          </div>
+        </details>
 
-      <section className="card" aria-label="Fasilitas">
-        <h2>Fasilitas</h2>
-        {data.config.facilities.length === 0 && <p className="muted">Belum ada data fasilitas.</p>}
-        <ul className="facility-list">
-          {data.config.facilities.map((facility) => <li key={facility}>{facility}</li>)}
-        </ul>
-      </section>
+        <details className="menu-door">
+          <summary>
+            <span>Struktur Pengurus DKM<small>Nama dan jabatan pengurus</small></span>
+            <ChevronDown size={19} aria-hidden="true" />
+          </summary>
+          <div className="menu-body">
+            {data.config.boardMembers.length === 0 && <p className="muted">Belum ada data pengurus.</p>}
+            <ul className="board-list">
+              {data.config.boardMembers.map((member) => (
+                <li key={member.id}>
+                  <strong>{member.name}</strong>
+                  <span>{member.role}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+
+        <details className="menu-door">
+          <summary>
+            <span>Fasilitas Ramah Jamaah<small>Ruang shalat, wudhu, parkir, dan lainnya</small></span>
+            <ChevronDown size={19} aria-hidden="true" />
+          </summary>
+          <div className="menu-body">
+            {data.config.facilities.length === 0 && <p className="muted">Belum ada data fasilitas.</p>}
+            <ul className="facility-list">
+              {data.config.facilities.map((facility) => <li key={facility}>{facility}</li>)}
+            </ul>
+          </div>
+        </details>
+      </div>
+
+      <div className="menu-group" aria-label="Pengaturan tampilan">
+        <button type="button" className="menu-item" aria-pressed={largeText} onClick={onLargeText}>
+          <span className="menu-item-label">
+            <Type size={19} aria-hidden="true" />
+            <span>Ukuran Huruf Ramah Lansia (A+)<small>Huruf lebih besar dan mudah dibaca</small></span>
+          </span>
+          <span className={largeText ? 'toggle on' : 'toggle'} aria-hidden="true" />
+        </button>
+        <button type="button" className="menu-item" aria-pressed={dark} onClick={onDark}>
+          <span className="menu-item-label">
+            {dark ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+            <span>Mode Gelap<small>Nyaman untuk malam dan Subuh</small></span>
+          </span>
+          <span className={dark ? 'toggle on' : 'toggle'} aria-hidden="true" />
+        </button>
+        <a className="menu-item" href="?tv=1">
+          <span className="menu-item-label">
+            <Monitor size={19} aria-hidden="true" />
+            <span>Mode TV Masjid<small>Tampilan layar besar di masjid</small></span>
+          </span>
+          <ChevronRight size={19} aria-hidden="true" />
+        </a>
+      </div>
 
       <p className="muted small center">
         Data terakhir dimuat {formatClock(data.loadedAt, data.config.location.timezone)} WITA
@@ -783,85 +1041,127 @@ function TvScreen({ data }: { data: PortalData }) {
     );
   }
 
+  if (phase.phase === 'iqamah' && phase.prayer?.iqamah) {
+    return (
+      <div className="tv tv-iqamah" style={shiftStyle}>
+        <span className="tv-iqamah-label">Menuju Iqomah {phase.prayer.label}</span>
+        <strong className="tv-iqamah-clock">{countdownText(phase.prayer.iqamah, now)}</strong>
+        <span>Mohon luruskan dan rapatkan shaf, serta nonaktifkan dering HP</span>
+        <span className="tv-quiet-clock">{formatClock(now, tz)}</span>
+      </div>
+    );
+  }
+
   const banner = banners.length ? banners[Math.min(bannerIndex, banners.length - 1)] : null;
+  const five = times.filter((t) => t.isPrayer);
+  const slideSeconds = Math.max(4, data.config.tv.posterDurationSeconds);
 
   return (
     <div className="tv" style={shiftStyle}>
       <header className="tv-head">
-        <div>
-          <h1>{data.config.profile.name}</h1>
-          <span>
-            {formatGregorian(now, tz)} • {formatHijri(now, data.config.prayer.hijriAdjustmentDays)}
-            {data.config.isExampleData ? ' • Data contoh' : ''}
-          </span>
+        <div className="tv-brand">
+          {data.config.profile.logoUrl && (
+            <img src={data.config.profile.logoUrl} alt="" className="tv-logo" />
+          )}
+          <div>
+            <h1>{data.config.profile.name}</h1>
+            <span>
+              {formatGregorian(now, tz)} • {formatHijri(now, data.config.prayer.hijriAdjustmentDays)}
+              {data.config.isExampleData ? ' • Data contoh' : ''}
+            </span>
+          </div>
         </div>
         <div className="tv-clock" aria-label="Jam sekarang">{formatClock(now, tz, true)}</div>
       </header>
 
       <div className="tv-main">
-        <section className="tv-panel tv-schedule" aria-label="Jadwal shalat TV">
-          <div className="tv-next">
-            <span>
-              {phase.phase === 'iqamah' && phase.prayer
-                ? `Iqamah ${phase.prayer.label} dalam`
-                : `Menuju ${nextEffective?.label ?? 'shalat berikutnya'}`}
-            </span>
-            <strong>
-              {phase.phase === 'iqamah' && phase.prayer?.iqamah
-                ? countdownText(phase.prayer.iqamah, now)
-                : nextEffective ? countdownText(nextEffective.date, now) : '--:--'}
-            </strong>
-            {nextEffective && phase.phase !== 'iqamah' && (
-              <span>
-                Adzan {formatTime(nextEffective.date, tz)}
-                {nextEffective.iqamah ? ` • Iqamah ${formatTime(nextEffective.iqamah, tz)}` : ''}
-              </span>
-            )}
-          </div>
-          <div className="tv-times">
-            {times.map((t) => (
-              <div
-                key={t.key}
-                className={`tv-time ${nextEffective?.key === t.key && next ? 'next' : ''} ${t.isPrayer ? '' : 'muted-item'}`}
-              >
-                <span>{t.label}</span>
-                <strong>{formatTime(t.date, tz)}</strong>
-              </div>
-            ))}
-          </div>
-          {data.config.tv.showCashBalance && (
-            <div className="tv-cash">
-              <span>Saldo kas masjid</span>
-              <strong>{rupiah.format(data.summary.totalBalance)}</strong>
+        <section className="tv-slide" aria-label="Poster dan pengumuman TV">
+          {banners.length > 1 && (
+            <div className="tv-pbars" aria-hidden="true">
+              {banners.map((b, i) => (
+                <span key={b.id} className="tv-pbar">
+                  {i < bannerIndex && <span className="tv-pbar-fill done" />}
+                  {i === bannerIndex && (
+                    <span
+                      key={`${bannerIndex}-${b.id}`}
+                      className="tv-pbar-fill running"
+                      style={{ animationDuration: `${slideSeconds}s` }}
+                    />
+                  )}
+                </span>
+              ))}
             </div>
           )}
-        </section>
-
-        <section className="tv-panel tv-poster" aria-label="Poster TV">
           {banner?.imageUrl
-            ? <img src={banner.imageUrl} alt={banner.title} />
+            ? <img src={banner.imageUrl} alt={banner.title} className="tv-slide-img" />
             : (
               <div className="tv-poster-fallback">
-                <span>Pengumuman</span>
+                <span className="tv-slide-badge">Pengumuman</span>
                 <strong>{banner?.title ?? 'Selamat datang di masjid'}</strong>
                 <span>{banner?.subtitle ?? data.config.profile.tagline}</span>
               </div>
             )}
-          {data.config.tv.showQrPortal && (
-            <div className="tv-qr">
-              {qrUrl
-                ? <img src={qrUrl} alt="QR menuju portal jamaah" />
-                : <div className="tv-qr-box">{window.location.origin}</div>}
-              <span>Pindai untuk portal jamaah</span>
+          {banner?.imageUrl && (banner.title || banner.subtitle) && (
+            <div className="tv-slide-caption">
+              <strong>{banner.title}</strong>
+              {banner.subtitle && <span>{banner.subtitle}</span>}
             </div>
           )}
         </section>
+
+        <aside className="tv-side">
+          <section className="tv-panel tv-countdown-panel" aria-label="Hitung mundur shalat">
+            <h2>Menuju {nextEffective?.label ?? 'Shalat Berikutnya'}</h2>
+            <strong className="tv-countdown">
+              {nextEffective ? countdownText(nextEffective.date, now) : '--:--'}
+            </strong>
+            {nextEffective && (
+              <span>
+                Adzan {formatTime(nextEffective.date, tz)}
+                {nextEffective.iqamah ? ` • Iqomah ${formatTime(nextEffective.iqamah, tz)}` : ''}
+              </span>
+            )}
+          </section>
+
+          {data.config.tv.showCashBalance && (
+            <section className="tv-panel tv-cash" aria-label="Saldo kas masjid">
+              <span>Saldo Kas Masjid</span>
+              <strong>{rupiah.format(data.summary.totalBalance)}</strong>
+            </section>
+          )}
+
+          {data.config.tv.showQrPortal && (
+            <section className="tv-panel tv-qr-panel" aria-label="QR portal jamaah">
+              <div className="tv-qr">
+                {qrUrl
+                  ? <img src={qrUrl} alt="QR menuju portal jamaah" />
+                  : <div className="tv-qr-box">{window.location.origin}</div>}
+              </div>
+              <span>Pindai untuk membuka<br />portal jamaah di HP</span>
+            </section>
+          )}
+        </aside>
+      </div>
+
+      <div className="tv-times" aria-label="Lima waktu shalat">
+        {five.map((t) => (
+          <div
+            key={t.key}
+            className={`tv-time ${nextEffective?.key === t.key && next ? 'next' : ''}`}
+          >
+            <span>{t.label}</span>
+            <strong>{formatTime(t.date, tz)}</strong>
+          </div>
+        ))}
       </div>
 
       <footer className="tv-ticker" aria-label="Running text">
-        <div className="tv-ticker-track">
-          <span>{data.config.tv.runningText}</span>
-          <span aria-hidden="true">{data.config.tv.runningText}</span>
+        <span className="ticker-badge">INFO</span>
+        <div className="tv-ticker-wrap">
+          <div className="tv-ticker-track">
+            <span>{data.config.tv.runningText}</span>
+            <span aria-hidden="true">{data.config.tv.runningText}</span>
+          </div>
         </div>
       </footer>
     </div>
