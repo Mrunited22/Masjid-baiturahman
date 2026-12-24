@@ -3,8 +3,10 @@ import {
   type FormEvent, type ReactNode,
 } from 'react';
 import {
-  CalendarDays, ChevronDown, Copy, Download, Heart, Home,
-  MapPin, Menu, MessageCircle, Moon, Play, Type, Wallet, X,
+  CalendarClock, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
+  CloudSun, Copy, Download, HandHeart, Heart, Home, MapPin, Megaphone,
+  Menu, MessageCircle, Moon, MoonStar, Play, SquarePlay, Sun, Sunset,
+  Tv, Type, UserRound, Wallet, X,
 } from 'lucide-react';
 
 import { fallbackData } from './fallback';
@@ -13,8 +15,10 @@ import {
   formatHijri, formatTime, nextPrayer, prayerTimesFor, type PrayerTime,
 } from './prayer';
 import type {
-  FundId, MosqueEvent, PortalData, PublicTransaction,
+  FundId, MosqueContent, MosqueEvent, PortalData, PublicTransaction,
 } from './types';
+
+type VideoItem = NonNullable<MosqueContent['youtubeVideos']>[number];
 
 type Tab = 'beranda' | 'kas' | 'media' | 'infaq' | 'profil';
 type Notify = (message: string) => void;
@@ -42,7 +46,7 @@ function fundName(data: PortalData, fundId: FundId): string {
 }
 
 function formatEventDate(date: Date | null, timeZone: string): string {
-  if (!date) return 'Waktu menyusul';
+  if (!date) return 'Waktu belum ada';
   return new Intl.DateTimeFormat('id-ID', {
     timeZone, weekday: 'long', day: 'numeric', month: 'long',
     hour: '2-digit', minute: '2-digit', hour12: false,
@@ -79,6 +83,26 @@ function youtubeId(url: string): string {
   }
 }
 
+function validYoutubeId(url: string): string {
+  const id = youtubeId(url);
+  return /^[A-Za-z0-9_-]{6,}$/.test(id) ? id : '';
+}
+
+function dotTime(date: Date, timeZone: string): string {
+  return formatTime(date, timeZone).replace(':', '.');
+}
+
+function dateKeyInTz(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(date);
+  } catch {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+}
+
 function compactRupiah(value: number): string {
   if (Math.abs(value) >= 1000000) return `${(value / 1000000).toLocaleString('id-ID', { maximumFractionDigits: 1 })}jt`;
   if (Math.abs(value) >= 1000) return `${Math.round(value / 1000)}rb`;
@@ -96,7 +120,7 @@ function downloadText(filename: string, text: string, type: string) {
 
 export default function App() {
   const [data, setData] = useState<PortalData>(() => {
-    const initial = fallbackData('Memuat data masjid…');
+    const initial = fallbackData('Memuat…');
     return { ...initial, config: { ...initial.config, content: undefined } };
   });
   const [loading, setLoading] = useState(true);
@@ -122,16 +146,18 @@ export default function App() {
         if (alive) setData(loaded);
       })
       .catch(() => {
-        if (alive) setData(fallbackData('Data terbaru belum dapat dimuat. Menampilkan data contoh.'));
+        if (alive) setData(fallbackData('Data contoh.'));
       })
       .finally(() => {
         if (alive) setLoading(false);
       });
     const onHash = () => setTv(isTvRoute());
     window.addEventListener('hashchange', onHash);
+    window.addEventListener('popstate', onHash);
     return () => {
       alive = false;
       window.removeEventListener('hashchange', onHash);
+      window.removeEventListener('popstate', onHash);
     };
   }, []);
 
@@ -145,7 +171,22 @@ export default function App() {
     document.documentElement.dataset.text = largeText ? 'large' : 'normal';
   }, [largeText]);
 
-  if (tv) return <TvScreen data={data} />;
+  const enterTv = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('tv', '1');
+    url.hash = '';
+    window.history.pushState(null, '', url);
+    setTv(true);
+  };
+  const exitTv = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('tv');
+    if (url.hash.replace('#', '') === '/tv') url.hash = '';
+    window.history.pushState(null, '', url);
+    setTv(false);
+  };
+
+  if (tv) return <TvScreen data={data} onExit={exitTv} />;
 
   return (
     <div className="app-wrap">
@@ -164,12 +205,13 @@ export default function App() {
                 data={data} dark={dark} largeText={largeText} notify={notify}
                 onDark={() => setDark((v) => !v)}
                 onLargeText={() => setLargeText((v) => !v)}
+                onTv={enterTv}
               />
             )}
           </main>
         </div>
 
-        <nav className="bottom-nav" aria-label="Navigasi utama">
+        <nav className="bottom-nav" aria-label="Menu utama">
           {([
             ['beranda', 'Beranda', Home],
             ['kas', 'Kas', Wallet],
@@ -272,63 +314,76 @@ function Hero({ data, loading }: { data: PortalData; loading: boolean }) {
         <div className="hero-top">
           <div className="hero-brand">
             {profile.logoUrl && <img src={profile.logoUrl} alt="" className="hero-logo" />}
-            <div>
-              <div className="mosque-title">{profile.name}</div>
-              <div className="mosque-sub">
-                {profile.city} • {formatHijri(now, data.config.prayer.hijriAdjustmentDays)}
-              </div>
-              {(loading || data.config.isExampleData) && (
-                <span className="hero-example">{loading ? 'Memuat data…' : 'Data contoh'}</span>
-              )}
-            </div>
+            {(loading || data.config.isExampleData) && (
+              <span className="hero-example">{loading ? 'Memuat…' : 'Data contoh'}</span>
+            )}
           </div>
           {!standalone && (
-            <button type="button" className="install-btn" onClick={install}>+ Pasang App</button>
+            <button type="button" className="install-btn" onClick={install}>Pasang</button>
           )}
         </div>
-
-        <section className="np-card" aria-label="Shalat berikutnya">
-          <div>
-            <div className="np-label">Menuju Waktu Shalat</div>
-            <div className="np-name">{nextEffective?.label ?? '—'}</div>
-            <div className="mosque-sub">{formatGregorian(now, tz)}</div>
+        <div className="hero-bottom">
+          <div className="hero-greeting">Assalamu’alaikum</div>
+          <div className="mosque-title">{profile.name}</div>
+          <div className="mosque-sub hero-place">
+            <MapPin size={13} aria-hidden="true" />
+            <span>
+              {profile.city}
+              {formatHijri(now, data.config.prayer.hijriAdjustmentDays)
+                ? ` • ${formatHijri(now, data.config.prayer.hijriAdjustmentDays)}`
+                : ''}
+            </span>
           </div>
-          <div className="np-right">
-            <div className="np-countdown num">
-              {nextEffective ? countdownText(nextEffective.date, now) : '00:00:00'}
-            </div>
-            <div className="mosque-sub">
-              {nextEffective ? `Pukul ${formatTime(nextEffective.date, tz)}` : '—'}
-              {nextEffective?.iqamah ? ` • Iqomah ${formatTime(nextEffective.iqamah, tz)}` : ''}
-            </div>
-          </div>
-        </section>
-
-        <div className="prayer-strip" aria-label="Lima waktu shalat">
-          {five.map((time) => (
-            <div
-              key={time.key}
-              className={`p-pill ${nextEffective?.key === time.key ? 'next' : ''}`}
-            >
-              <div className="pn">{time.label}</div>
-              <div className="pv num">{formatTime(time.date, tz)}</div>
-            </div>
-          ))}
         </div>
       </header>
 
+      <section className="schedule-card" aria-label="Jadwal shalat">
+        <div className="schedule-head">
+          <span className="schedule-title">
+            <CalendarClock size={17} aria-hidden="true" /> Jadwal Shalat
+          </span>
+          <span className="schedule-day">{formatGregorian(now, tz)}</span>
+        </div>
+        <div className="next-prayer-line num">
+          {nextEffective ? (
+            <>
+              <strong>{nextEffective.label} {dotTime(nextEffective.date, tz)}</strong>
+              <span>— {countdownText(nextEffective.date, now)} lagi</span>
+              {nextEffective.iqamah && (
+                <span className="next-iqamah">Iqomah {dotTime(nextEffective.iqamah, tz)}</span>
+              )}
+            </>
+          ) : '—'}
+        </div>
+        <div className="prayer-strip" aria-label="Lima waktu shalat">
+          {five.map((time) => {
+            const Icon = {
+              fajr: Moon, dhuhr: Sun, asr: CloudSun, maghrib: Sunset, isha: MoonStar,
+            }[time.key] ?? Sun;
+            return (
+              <div
+                key={time.key}
+                className={`p-pill ${nextEffective?.key === time.key ? 'next' : ''}`}
+              >
+                <Icon size={17} aria-hidden="true" />
+                <div className="pn">{time.label}</div>
+                <div className="pv num">{dotTime(time.date, tz)}</div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {showInstallHelp && (
-        <Modal title="📲 Pasang Aplikasi di HP" onClose={() => setShowInstallHelp(false)}>
+        <Modal title="Pasang Aplikasi" onClose={() => setShowInstallHelp(false)}>
           <p className="muted modal-copy">
-            Pilih <strong>“Tambahkan ke Layar Utama”</strong> di browser HP agar ikon{' '}
-            {profile.name} tampil seperti aplikasi asli.
+            Pilih <strong>“Tambahkan ke Layar Utama”</strong> di browser HP.
           </p>
           <p className="muted modal-copy">
-            Chrome Android: menu ⋮ → “Instal aplikasi”. Safari iPhone: Bagikan →
-            “Tambah ke Layar Utama”.
+            Chrome: menu ⋮ → “Instal aplikasi”. Safari: Bagikan → “Tambah ke Layar Utama”.
           </p>
           <button type="button" className="btn-primary" onClick={() => setShowInstallHelp(false)}>
-            Mengerti
+            Tutup
           </button>
         </Modal>
       )}
@@ -358,7 +413,7 @@ function PosterCarousel({ data }: { data: PortalData }) {
   if (!banners.length) return null;
 
   return (
-    <section className="poster-wrap" aria-label="Poster pengumuman">
+    <section className="poster-wrap" aria-label="Poster">
       <div
         className="poster-viewport"
         onMouseEnter={() => setPaused(true)}
@@ -443,6 +498,59 @@ function EventCard({
   );
 }
 
+function VideoCard({ video }: { video: VideoItem }) {
+  const [playing, setPlaying] = useState(false);
+  const id = validYoutubeId(video.url);
+  const shorts = video.kind === 'shorts';
+  const meta = [video.speaker, video.duration].filter(Boolean).join(' • ');
+  return (
+    <article className={`video-card ${shorts ? 'video-shorts' : ''}`}>
+      <div className="video-frame">
+        {playing && id ? (
+          <iframe
+            className="video-iframe"
+            src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`}
+            title={video.title}
+            loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
+        ) : (
+          <button
+            type="button"
+            className="video-thumb-btn"
+            disabled={!id}
+            onClick={() => setPlaying(true)}
+            aria-label={id ? `Putar ${video.title}` : video.title}
+          >
+            {id && (
+              <img
+                src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`}
+                alt="" loading="lazy" className="video-thumb-img"
+              />
+            )}
+            {video.duration && <span className="video-duration num">{video.duration}</span>}
+            <span className={`play-circle ${id ? '' : 'play-off'}`} aria-hidden="true">
+              <Play size={18} fill="currentColor" />
+            </span>
+          </button>
+        )}
+      </div>
+      <div className="video-copy">
+        <strong>{video.title}</strong>
+        {meta && <span className="muted">{meta}</span>}
+        {!id && <span className="muted">Belum tersedia.</span>}
+        {video.url && (
+          <a className="video-open" href={video.url} target="_blank" rel="noreferrer">
+            Buka di YouTube
+          </a>
+        )}
+      </div>
+    </article>
+  );
+}
+
 function HomePage({
   data, go, notify, onEvent,
 }: {
@@ -451,11 +559,16 @@ function HomePage({
 }) {
   const now = useNow(30000);
   const content = data.config.content;
-  const today = now.toISOString().slice(0, 10);
+  const today = dateKeyInTz(now, data.config.location.timezone);
   const nextOfficer = data.fridayOfficers.find((officer) => officer.date >= today)
     ?? data.fridayOfficers[0];
-  const upcoming = data.events.filter((event) => !event.startsAt || event.startsAt >= now).slice(0, 2);
-  const shownEvents = upcoming.length ? upcoming : data.events.slice(0, 2);
+  const upcoming = data.events
+    .filter((event) => event.startsAt && event.startsAt >= now)
+    .sort((a, b) => (a.startsAt?.getTime() ?? 0) - (b.startsAt?.getTime() ?? 0));
+  const nextKajian = upcoming.find((event) => /kajian/i.test(event.category))
+    ?? upcoming[0]
+    ?? data.events[0];
+  const videos = (content?.youtubeVideos ?? []).slice(0, 2);
 
   const copyHadith = async () => {
     if (!content?.hadith) return;
@@ -463,11 +576,20 @@ function HomePage({
       await navigator.clipboard.writeText(
         `${content.hadith.text}${content.hadith.source ? ` — ${content.hadith.source}` : ''}`,
       );
-      notify('Renungan disalin!');
+      notify('Disalin.');
     } catch {
-      notify('Belum dapat menyalin renungan.');
+      notify('Gagal menyalin.');
     }
   };
+
+  const menu = [
+    ['Jadwal', CalendarClock, 'media'],
+    ['Video', SquarePlay, 'media'],
+    ['Infaq', HandHeart, 'infaq'],
+    ['Kas', Wallet, 'kas'],
+    ['Agenda', CalendarDays, 'media'],
+    ['Profil', UserRound, 'profil'],
+  ] as const;
 
   return (
     <>
@@ -475,23 +597,66 @@ function HomePage({
 
       {content?.announcement && (
         <section className="announcement-strip" aria-label="Pengumuman">
-          <span>Pengumuman</span>
-          <p>{content.announcement}</p>
+          <span className="announcement-icon"><Megaphone size={17} aria-hidden="true" /></span>
+          <span className="announcement-copy">
+            <strong>Pengumuman</strong>
+            <span>{content.announcement}</span>
+          </span>
         </section>
       )}
 
-      <button type="button" className="kas-strip" onClick={() => go('kas')}>
-        <span>
-          <span className="kas-strip-lbl">Saldo Kas Masjid</span>
-          <span className="kas-strip-val num">{rupiah.format(data.summary.totalBalance)}</span>
+      <section className="infaq-card" aria-label="Infaq">
+        <span className="infaq-card-icon"><HandHeart size={24} aria-hidden="true" /></span>
+        <span className="infaq-card-copy">
+          <span className="infaq-card-title">Infaq</span>
+          <span className="infaq-card-label">Saldo Kas</span>
+          <strong className="num">{rupiah.format(data.summary.totalBalance)}</strong>
         </span>
-        <span className="kas-strip-go">Rincian ›</span>
-      </button>
+        <button type="button" className="infaq-card-btn" onClick={() => go('infaq')}>
+          Infaq Sekarang
+        </button>
+      </section>
+
+      <nav className="icon-menu" aria-label="Menu">
+        {menu.map(([label, Icon, target]) => (
+          <button
+            key={label} type="button" className="icon-menu-item"
+            onClick={() => go(target)}
+          >
+            <span className="icon-menu-badge"><Icon size={24} aria-hidden="true" /></span>
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {nextKajian && (
+        <section className="card" aria-label="Kajian berikutnya">
+          <div className="card-head">
+            <div className="card-title">Kajian Berikutnya</div>
+            <button type="button" className="card-link" onClick={() => go('media')}>
+              Lihat Semua
+            </button>
+          </div>
+          <EventCard event={nextKajian} data={data} onEvent={onEvent} />
+        </section>
+      )}
+
+      {videos.length > 0 && (
+        <section className="card" aria-label="Video kajian">
+          <div className="card-head">
+            <div className="card-title">Video Kajian</div>
+            <button type="button" className="card-link" onClick={() => go('media')}>
+              Lihat Semua
+            </button>
+          </div>
+          {videos.map((video) => <VideoCard key={video.id} video={video} />)}
+        </section>
+      )}
 
       {nextOfficer && (
-        <section className="card" aria-label="Petugas Jumat terdekat">
+        <section className="card" aria-label="Petugas Jumat">
           <div className="card-head">
-            <div className="card-title">🕌 Petugas Shalat Jumat</div>
+            <div className="card-title">Petugas Jumat</div>
             <span className="muted">{formatShortDate(nextOfficer.date)}</span>
           </div>
           <div className="info-row"><span>Khatib</span><strong>{nextOfficer.khatib || '—'}</strong></div>
@@ -505,24 +670,10 @@ function HomePage({
         </section>
       )}
 
-      {shownEvents.length > 0 && (
-        <section className="card" aria-label="Kajian terdekat">
-          <div className="card-head">
-            <div className="card-title">📅 Kajian Terdekat</div>
-            <button type="button" className="card-link" onClick={() => go('media')}>
-              Lihat semua
-            </button>
-          </div>
-          {shownEvents.map((event) => (
-            <EventCard key={event.id} event={event} data={data} onEvent={onEvent} />
-          ))}
-        </section>
-      )}
-
       {content?.hadith && (content.hadith.arabic || content.hadith.text) && (
-        <section className="hadith-strip" aria-label="Renungan hari ini">
+        <section className="hadith-strip" aria-label="Renungan">
           <div className="hadith-head">
-            <span>Renungan Hari Ini</span>
+            <span>Renungan</span>
             <button type="button" className="card-link" onClick={copyHadith}>Salin</button>
           </div>
           {content.hadith.arabic && <div className="arab">{content.hadith.arabic}</div>}
@@ -534,12 +685,89 @@ function HomePage({
   );
 }
 
+function CashChart({ data }: { data: PortalData }) {
+  const byMonth = new Map<string, { income: number; expense: number }>();
+  for (const trx of data.transactions) {
+    if (trx.status !== 'posted') continue;
+    const key = trx.date.slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(key)) continue;
+    const row = byMonth.get(key) ?? { income: 0, expense: 0 };
+    if (trx.type === 'income') row.income += trx.amount;
+    else row.expense += trx.amount;
+    byMonth.set(key, row);
+  }
+  const months = [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).slice(-6);
+
+  if (months.length === 0) return <p className="muted">Belum ada data.</p>;
+
+  const width = 320;
+  const height = 176;
+  const padL = 8;
+  const padR = 8;
+  const padT = 18;
+  const padB = 30;
+  const max = Math.max(1, ...months.flatMap(([, v]) => [v.income, v.expense]));
+  const x = (i: number) => (months.length === 1
+    ? width / 2
+    : padL + (i * (width - padL - padR)) / (months.length - 1));
+  const y = (v: number) => padT + (1 - v / max) * (height - padT - padB);
+  const line = (pick: (v: { income: number; expense: number }) => number) =>
+    months.map(([, v], i) => `${x(i)},${y(pick(v))}`).join(' ');
+  const monthLabel = (key: string) => new Intl.DateTimeFormat('id-ID', {
+    month: 'short', year: '2-digit',
+  }).format(new Date(`${key}-01T00:00:00`));
+
+  return (
+    <div className="cash-chart">
+      <div className="chart-legend" aria-hidden="true">
+        <span><i className="legend-dot in" /> Masuk</span>
+        <span><i className="legend-dot out" /> Keluar</span>
+      </div>
+      <svg
+        viewBox={`0 0 ${width} ${height}`} className="line-svg" role="img"
+        aria-label="Grafik masuk dan keluar per bulan"
+      >
+        {[0, 0.5, 1].map((f) => (
+          <line
+            key={f} x1={padL} x2={width - padR}
+            y1={padT + f * (height - padT - padB)}
+            y2={padT + f * (height - padT - padB)}
+            className="chart-grid"
+          />
+        ))}
+        {months.length > 1 && (
+          <>
+            <polyline points={line((v) => v.income)} className="chart-line in" />
+            <polyline points={line((v) => v.expense)} className="chart-line out" />
+          </>
+        )}
+        {months.map(([key, v], i) => (
+          <g key={key}>
+            <circle cx={x(i)} cy={y(v.income)} r="4" className="chart-point in">
+              <title>{`${monthLabel(key)} masuk ${rupiah.format(v.income)}`}</title>
+            </circle>
+            <circle cx={x(i)} cy={y(v.expense)} r="4" className="chart-point out">
+              <title>{`${monthLabel(key)} keluar ${rupiah.format(v.expense)}`}</title>
+            </circle>
+            <text x={x(i)} y={y(v.income) - 8} textAnchor="middle" className="chart-value">
+              {compactRupiah(v.income)}
+            </text>
+            <text x={x(i)} y={height - 10} textAnchor="middle" className="chart-label">
+              {monthLabel(key)}
+            </text>
+          </g>
+        ))}
+      </svg>
+      {months.length < 2 && <p className="muted chart-note">Baru 1 bulan data.</p>}
+    </div>
+  );
+}
+
 function CashPage({ data, notify }: { data: PortalData; notify: Notify }) {
   const [filter, setFilter] = useState<'all' | 'income' | 'expense'>('all');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selected, setSelected] = useState<PublicTransaction | null>(null);
   const shown = data.transactions.filter((trx) => filter === 'all' || trx.type === filter);
-  const monthMax = Math.max(1, data.summary.monthIncome, data.summary.monthExpense);
   const balances = data.config.finance.funds.map((fund) => ({
     ...fund,
     balance: Math.max(0, data.summary.balances[fund.id] ?? 0),
@@ -547,11 +775,12 @@ function CashPage({ data, notify }: { data: PortalData; notify: Notify }) {
   const balanceTotal = Math.max(1, balances.reduce((sum, fund) => sum + fund.balance, 0));
   const circumference = 2 * Math.PI * 34;
   let donutOffset = 0;
-  const donutColors = ['#0d5c46', '#c9972c', '#175cd3'];
+  const donutColors = ['#0d5c46', '#c9972c', '#2e7d5b'];
   const renovation = data.config.content?.renovation;
   const renovationPercent = renovation && renovation.target > 0
     ? Math.min(100, Math.max(0, (renovation.current / renovation.target) * 100))
     : 0;
+  const donationItems = data.config.content?.donationItems ?? [];
 
   const exportCsv = () => {
     const rows = [
@@ -565,40 +794,67 @@ function CashPage({ data, notify }: { data: PortalData; notify: Notify }) {
       .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(','))
       .join('\n')}`;
     downloadText('kas-masjid.csv', csv, 'text/csv;charset=utf-8');
-    notify('Laporan CSV diunduh!');
+    notify('Laporan diunduh.');
   };
 
   return (
     <>
-      <section className="card kas-highlight" aria-label="Total saldo kas">
-        <div className="kas-highlight-label">Transparansi Kas (Terverifikasi)</div>
+      <section className="card kas-highlight" aria-label="Kas">
+        <div className="kas-highlight-label">Kas • Saldo Akhir</div>
         <div className="kas-big num">{rupiah.format(data.summary.totalBalance)}</div>
         <div className="kas-row">
           <div className="kas-box">
-            <small>Total Masuk</small>
+            <small>Pemasukan</small>
             <strong className="num">{rupiah.format(data.summary.monthIncome)}</strong>
           </div>
           <div className="kas-box">
-            <small>Total Keluar</small>
+            <small>Pengeluaran</small>
             <strong className="num">{rupiah.format(data.summary.monthExpense)}</strong>
           </div>
         </div>
-        {data.config.isExampleData && <p className="kas-example">Angka masih data contoh.</p>}
+        <p className="kas-example">
+          Masuk dan keluar bulan ini.{data.config.isExampleData ? ' Data contoh.' : ''}
+        </p>
       </section>
+
+      <section className="card" aria-label="Grafik kas">
+        <div className="card-head"><div className="card-title">Grafik Kas</div></div>
+        <CashChart data={data} />
+      </section>
+
+      {renovation && (
+        <section className="card" aria-label="Program donasi">
+          <div className="card-head">
+            <div className="card-title">{renovation.title}</div>
+            <span className="prog-percent num">{Math.round(renovationPercent)}%</span>
+          </div>
+          <div
+            className="prog-bg" role="progressbar"
+            aria-valuenow={Math.round(renovationPercent)} aria-valuemin={0} aria-valuemax={100}
+            aria-label={renovation.title}
+          >
+            <div className="prog-fill" style={{ width: `${renovationPercent}%` }} />
+          </div>
+          <div className="renovation-values muted num">
+            <span>Terkumpul {rupiah.format(renovation.current)}</span>
+            <span>Target {rupiah.format(renovation.target)}</span>
+          </div>
+        </section>
+      )}
 
       <button
         type="button" className="door-btn" aria-expanded={drawerOpen}
         onClick={() => setDrawerOpen((value) => !value)}
       >
         <span>
-          📊 Lihat Grafik, 3 Pos Dana{renovation ? ' & Target Renovasi' : ''}
-          <span className="door-sub">Ketuk untuk membuka rincian visual</span>
+          Pos Dana
+          <span className="door-sub">Rincian saldo</span>
         </span>
         <ChevronDown size={20} className={drawerOpen ? 'chevron open' : 'chevron'} aria-hidden="true" />
       </button>
       {drawerOpen && (
         <div className="drawer open">
-          <section className="card" aria-label="Rincian pos dana">
+          <section className="card" aria-label="Pos dana">
             <div className="row-3 fund-row">
               {balances.map((fund) => (
                 <div key={fund.id} className="pos-mini">
@@ -607,77 +863,51 @@ function CashPage({ data, notify }: { data: PortalData; notify: Notify }) {
                 </div>
               ))}
             </div>
-
-            <div className="row-2 chart-row">
-              <svg viewBox="0 0 140 100" className="bar-svg" role="img" aria-label="Grafik masuk dan keluar bulan ini">
-                <rect
-                  x="20" y={80 - (data.summary.monthIncome / monthMax) * 66}
-                  width="36" height={(data.summary.monthIncome / monthMax) * 66}
-                  rx="6" fill="#0d5c46"
-                />
-                <text x="38" y="10" textAnchor="middle" className="chart-value">
-                  {compactRupiah(data.summary.monthIncome)}
-                </text>
-                <text x="38" y="94" textAnchor="middle" className="chart-label">Masuk</text>
-                <rect
-                  x="82" y={80 - (data.summary.monthExpense / monthMax) * 66}
-                  width="36" height={(data.summary.monthExpense / monthMax) * 66}
-                  rx="6" fill="#c9972c"
-                />
-                <text x="100" y="10" textAnchor="middle" className="chart-value">
-                  {compactRupiah(data.summary.monthExpense)}
-                </text>
-                <text x="100" y="94" textAnchor="middle" className="chart-label">Keluar</text>
+            <div className="donut-wrap">
+              <svg viewBox="0 0 90 90" className="donut-svg" role="img" aria-label="Saldo per pos">
+                <circle cx="45" cy="45" r="34" fill="none" stroke="var(--border)" strokeWidth="12" />
+                {balances.map((fund, index) => {
+                  const length = (fund.balance / balanceTotal) * circumference;
+                  const segment = (
+                    <circle
+                      key={fund.id} cx="45" cy="45" r="34" fill="none"
+                      stroke={donutColors[index % donutColors.length]} strokeWidth="12"
+                      strokeDasharray={`${length} ${circumference}`}
+                      strokeDashoffset={-donutOffset}
+                      transform="rotate(-90 45 45)"
+                    />
+                  );
+                  donutOffset += length;
+                  return segment;
+                })}
               </svg>
-              <div className="donut-wrap">
-                <svg viewBox="0 0 90 90" className="donut-svg" role="img" aria-label="Komposisi saldo per pos dana">
-                  <circle cx="45" cy="45" r="34" fill="none" stroke="var(--border)" strokeWidth="12" />
-                  {balances.map((fund, index) => {
-                    const length = (fund.balance / balanceTotal) * circumference;
-                    const segment = (
-                      <circle
-                        key={fund.id} cx="45" cy="45" r="34" fill="none"
-                        stroke={donutColors[index % donutColors.length]} strokeWidth="12"
-                        strokeDasharray={`${length} ${circumference}`}
-                        strokeDashoffset={-donutOffset}
-                        transform="rotate(-90 45 45)"
-                      />
-                    );
-                    donutOffset += length;
-                    return segment;
-                  })}
-                </svg>
-                <div className="muted donut-legend">
-                  {balances.map((fund) => fund.name).join(' • ')}
-                </div>
+              <div className="muted donut-legend">
+                {balances.map((fund) => fund.name).join(' • ')}
               </div>
             </div>
-
-            {renovation && (
+            {donationItems.length > 0 && (
               <>
                 <hr className="dashed-separator" />
-                <div className="renovation-title">{renovation.title}</div>
-                <div className="prog-bg" aria-label={`Target renovasi ${Math.round(renovationPercent)} persen`}>
-                  <div className="prog-fill" style={{ width: `${renovationPercent}%` }} />
-                </div>
-                <div className="renovation-values muted num">
-                  <span>{rupiah.format(renovation.current)}</span>
-                  <span>Target {rupiah.format(renovation.target)}</span>
-                </div>
+                <div className="renovation-title">Donasi Barang</div>
+                {donationItems.map((item) => (
+                  <div key={item.id} className="info-row">
+                    <span>{item.name}</span><strong>{item.qty}</strong>
+                  </div>
+                ))}
               </>
             )}
           </section>
         </div>
       )}
 
-      <section className="card" aria-label="Riwayat transaksi publik">
+      <section className="card" aria-label="Riwayat">
         <div className="card-head">
-          <div className="card-title">Riwayat Transaksi</div>
+          <div className="card-title">Riwayat</div>
           <button type="button" className="card-link" onClick={exportCsv}>
-            <Download size={15} aria-hidden="true" /> Unduh CSV
+            <Download size={15} aria-hidden="true" /> Unduh Laporan
           </button>
         </div>
-        <div className="chips" role="group" aria-label="Filter transaksi">
+        <div className="chips" role="group" aria-label="Filter riwayat">
           {([['all', 'Semua'], ['income', 'Masuk'], ['expense', 'Keluar']] as const).map(([key, label]) => (
             <button
               key={key} type="button" aria-pressed={filter === key}
@@ -688,7 +918,7 @@ function CashPage({ data, notify }: { data: PortalData; notify: Notify }) {
             </button>
           ))}
         </div>
-        {shown.length === 0 && <p className="muted">Belum ada transaksi publik pada filter ini.</p>}
+        {shown.length === 0 && <p className="muted">Belum ada riwayat.</p>}
         <div>
           {shown.map((trx) => (
             <button key={trx.id} type="button" className="tx-item" onClick={() => setSelected(trx)}>
@@ -710,25 +940,21 @@ function CashPage({ data, notify }: { data: PortalData; notify: Notify }) {
             </button>
           ))}
         </div>
-        <p className="muted privacy-note">
-          Hanya data publik aman yang ditampilkan. Nama donatur, bukti transfer, dan penerima
-          bantuan tidak ditampilkan.
-        </p>
+        <p className="muted privacy-note">Nama donatur tidak ditampilkan.</p>
       </section>
 
       {selected && (
-        <Modal title="🧾 Bukti Nota Transaksi" onClose={() => setSelected(null)}>
+        <Modal title="Rincian" onClose={() => setSelected(null)}>
           <div className="nota-box">
             <strong>{data.config.profile.name.toUpperCase()}</strong><br />
-            No. Nota: {selected.id.slice(0, 12)}<br />
             ----------------<br />
             Tanggal: {formatShortDate(selected.date, true)}<br />
             Pos: {fundName(data, selected.fundId)}<br />
             Jenis: {selected.type === 'income' ? 'Masuk' : 'Keluar'}<br />
             Kategori: {selected.category || '—'}<br />
-            Ket.: {selected.description || '—'}<br />
+            Keterangan: {selected.description || '—'}<br />
             Jumlah: <strong>{rupiah.format(selected.amount)}</strong><br />
-            Status: {selected.status === 'posted' ? 'TERVERIFIKASI' : 'DIBATALKAN'}
+            Status: {selected.status === 'posted' ? 'Tercatat' : 'Dibatalkan'}
           </div>
           <button type="button" className="btn-primary" onClick={() => setSelected(null)}>
             Tutup
@@ -736,6 +962,120 @@ function CashPage({ data, notify }: { data: PortalData; notify: Notify }) {
         </Modal>
       )}
     </>
+  );
+}
+
+function AgendaCalendar({
+  data, onEvent,
+}: {
+  data: PortalData; onEvent: (event: MosqueEvent) => void;
+}) {
+  const tz = data.config.location.timezone;
+  const todayKey = dateKeyInTz(new Date(), tz);
+  const [cursor, setCursor] = useState(() => {
+    const [y, m] = todayKey.split('-').map(Number);
+    return { year: y, month: m - 1 };
+  });
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const byDay = useMemo(() => {
+    const map = new Map<string, MosqueEvent[]>();
+    for (const event of data.events) {
+      if (!event.startsAt) continue;
+      const key = dateKeyInTz(event.startsAt, tz);
+      map.set(key, [...(map.get(key) ?? []), event]);
+    }
+    return map;
+  }, [data.events, tz]);
+
+  const first = new Date(cursor.year, cursor.month, 1);
+  const daysInMonth = new Date(cursor.year, cursor.month + 1, 0).getDate();
+  const lead = (first.getDay() + 6) % 7;
+  const cells: (number | null)[] = [
+    ...Array.from({ length: lead }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+  const monthLabel = new Intl.DateTimeFormat('id-ID', {
+    month: 'long', year: 'numeric',
+  }).format(first);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const keyOf = (day: number) => `${cursor.year}-${pad(cursor.month + 1)}-${pad(day)}`;
+  const move = (delta: number) => {
+    setSelected(null);
+    setCursor((c) => {
+      const next = new Date(c.year, c.month + delta, 1);
+      return { year: next.getFullYear(), month: next.getMonth() };
+    });
+  };
+  const dayEvents = selected ? (byDay.get(selected) ?? []) : [];
+  const allEvents = [...data.events].sort(
+    (a, b) => (a.startsAt?.getTime() ?? Infinity) - (b.startsAt?.getTime() ?? Infinity),
+  );
+
+  return (
+    <section className="card" aria-label="Agenda">
+      <div className="card-head">
+        <div className="card-title">
+          <CalendarDays size={18} aria-hidden="true" /> Agenda
+        </div>
+        <div className="cal-nav">
+          <button type="button" className="cal-nav-btn" onClick={() => move(-1)} aria-label="Bulan sebelumnya">
+            <ChevronLeft size={17} aria-hidden="true" />
+          </button>
+          <span className="cal-month">{monthLabel}</span>
+          <button type="button" className="cal-nav-btn" onClick={() => move(1)} aria-label="Bulan berikutnya">
+            <ChevronRight size={17} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="cal-grid" role="grid" aria-label={`Kalender ${monthLabel}`}>
+        {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((day) => (
+          <span key={day} className="cal-weekday">{day}</span>
+        ))}
+        {cells.map((day, i) => {
+          if (day === null) return <span key={`kosong-${i}`} className="cal-cell" />;
+          const key = keyOf(day);
+          const has = byDay.has(key);
+          return (
+            <button
+              key={key} type="button"
+              className={[
+                'cal-cell cal-day',
+                has ? 'has-event' : '',
+                key === todayKey ? 'today' : '',
+                key === selected ? 'selected' : '',
+              ].join(' ')}
+              aria-pressed={key === selected}
+              aria-label={has ? `${day} ${monthLabel}, ada agenda` : `${day} ${monthLabel}`}
+              onClick={() => setSelected(key === selected ? null : key)}
+            >
+              <span className="num">{day}</span>
+              {has && <span className="cal-dot" aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="cal-list">
+        {selected ? (
+          <>
+            <div className="cal-list-title">{formatShortDate(selected, true)}</div>
+            {dayEvents.length === 0 && <p className="muted">Tidak ada agenda.</p>}
+            {dayEvents.map((event) => (
+              <EventCard key={event.id} event={event} data={data} onEvent={onEvent} />
+            ))}
+          </>
+        ) : (
+          <>
+            {allEvents.length === 0 && <p className="muted">Belum ada agenda.</p>}
+            {allEvents.map((event) => (
+              <EventCard key={event.id} event={event} data={data} onEvent={onEvent} />
+            ))}
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -747,63 +1087,13 @@ function MediaPage({
   const videos = data.config.content?.youtubeVideos ?? [];
   return (
     <>
-      <section className="card" aria-label="Video YouTube">
-        <div className="card-head"><div className="card-title">🎬 Video YouTube Terbaru</div></div>
-        {videos.length === 0 && (
-          <p className="muted">Belum ada video yang diisi melalui aplikasi admin.</p>
-        )}
-        {videos.map((video) => {
-          const id = youtubeId(video.url);
-          const card = (
-            <>
-              <span className={`video-thumb ${video.kind === 'shorts' ? 'alt' : ''}`}>
-                {id && (
-                  <img
-                    src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`}
-                    alt="" loading="lazy"
-                  />
-                )}
-                <span className="yt-pill">
-                  {video.kind === 'shorts' ? 'SHORTS' : 'YOUTUBE • FULL'}
-                  {video.duration ? ` • ${video.duration}` : ''}
-                </span>
-                <span className="play-circle" aria-hidden="true">
-                  <Play size={18} fill="currentColor" />
-                </span>
-              </span>
-              <span className="video-copy">
-                <strong>{video.title}</strong>
-                <span className="muted">
-                  {[video.speaker, video.duration].filter(Boolean).join(' • ')
-                    || (video.url ? 'Buka di YouTube' : 'Tautan belum diisi admin')}
-                </span>
-              </span>
-            </>
-          );
-          return video.url ? (
-            <a
-              key={video.id} className="video-card" href={video.url}
-              target="_blank" rel="noreferrer"
-            >
-              {card}
-            </a>
-          ) : (
-            <div key={video.id} className="video-card video-card-disabled">{card}</div>
-          );
-        })}
+      <section className="card" aria-label="Video kajian">
+        <div className="card-head"><div className="card-title">Video Kajian</div></div>
+        {videos.length === 0 && <p className="muted">Belum ada video.</p>}
+        {videos.map((video) => <VideoCard key={video.id} video={video} />)}
       </section>
 
-      <section className="card" aria-label="Jadwal kajian">
-        <div className="card-head">
-          <div className="card-title">
-            <CalendarDays size={18} aria-hidden="true" /> Jadwal Kajian
-          </div>
-        </div>
-        {data.events.length === 0 && <p className="muted">Belum ada jadwal kajian.</p>}
-        {data.events.map((event) => (
-          <EventCard key={event.id} event={event} data={data} onEvent={onEvent} />
-        ))}
-      </section>
+      <AgendaCalendar data={data} onEvent={onEvent} />
     </>
   );
 }
@@ -816,9 +1106,9 @@ function CopyButton({
   const copy = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(value);
-      notify('Nomor rekening disalin!');
+      notify('Nomor disalin.');
     } catch {
-      notify('Belum dapat menyalin nomor rekening.');
+      notify('Gagal menyalin.');
     }
   }, [notify, value]);
   return (
@@ -854,11 +1144,11 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
       return;
     }
     if (!form.transferDate) {
-      setStatus({ kind: 'error', message: 'Tanggal transfer wajib diisi.' });
+      setStatus({ kind: 'error', message: 'Tanggal belum diisi.' });
       return;
     }
     if (form.proofUrl && !/^https?:\/\//i.test(form.proofUrl.trim())) {
-      setStatus({ kind: 'error', message: 'Link bukti harus diawali http:// atau https://.' });
+      setStatus({ kind: 'error', message: 'Bukti transfer tidak valid.' });
       return;
     }
     setStatus({ kind: 'sending', message: 'Mengirim konfirmasi…' });
@@ -873,24 +1163,21 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
         proofUrl: form.proofUrl,
         note: form.note,
       });
-      setStatus({
-        kind: 'ok',
-        message: 'Konfirmasi terkirim. Bendahara akan memeriksa sebelum infaq dicatat ke kas.',
-      });
+      setStatus({ kind: 'ok', message: 'Konfirmasi terkirim.' });
       setForm((current) => ({ ...current, amount: '', proofUrl: '', note: '' }));
-      notify('Konfirmasi infaq terkirim!');
+      notify('Konfirmasi terkirim.');
     } catch {
       setStatus({
         kind: 'error',
-        message: 'Konfirmasi belum dapat dikirim. Coba lagi nanti atau hubungi humas.',
+        message: 'Gagal terkirim. Coba lagi.',
       });
     }
   };
 
   return (
     <>
-      <section className="card" aria-label="Tujuan infaq resmi">
-        <div className="card-head"><div className="card-title">💛 Infaq & Sedekah Masjid</div></div>
+      <section className="card" aria-label="Infaq">
+        <div className="card-head"><div className="card-title">Infaq</div></div>
         <div className="qris-box">
           <div className="qris-title">QRIS</div>
           <div className="qris-merchant">
@@ -898,7 +1185,7 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
           </div>
           {finance.qrisImageUrl ? (
             <>
-              <img src={finance.qrisImageUrl} alt="QRIS resmi masjid" className="qris-img" />
+              <img src={finance.qrisImageUrl} alt="QRIS" className="qris-img" />
               <a
                 className="btn-sm outline" href={finance.qrisImageUrl}
                 download target="_blank" rel="noreferrer"
@@ -907,12 +1194,9 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
               </a>
             </>
           ) : (
-            <div className="qris-empty">
-              QRIS resmi belum diatur admin. Jangan membayar ke QR lain yang
-              mengatasnamakan masjid.
-            </div>
+            <div className="qris-empty">QRIS belum tersedia. Hati-hati QR palsu.</div>
           )}
-          <div className="muted">Pastikan nama merchant resmi BKM sebelum membayar.</div>
+          <div className="muted">Periksa nama penerima.</div>
         </div>
 
         {finance.bankAccounts.map((account) => (
@@ -930,10 +1214,7 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
           </div>
         ))}
         {!finance.qrisImageUrl && finance.bankAccounts.length === 0 && (
-          <p className="inline-note">
-            Tujuan infaq resmi belum diisi admin
-            {data.config.isExampleData ? ' pada data contoh ini' : ''}.
-          </p>
+          <p className="inline-note">Belum ada tujuan infaq.</p>
         )}
       </section>
 
@@ -942,26 +1223,26 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
         onClick={() => setConfirmOpen((value) => !value)}
       >
         <span>
-          ✅ Sudah Transfer? Konfirmasi Infaq
-          <span className="door-sub">Agar tercatat oleh Bendahara di laporan kas</span>
+          Konfirmasi Infaq
+          <span className="door-sub">Sudah transfer?</span>
         </span>
         <ChevronDown size={20} className={confirmOpen ? 'chevron open' : 'chevron'} aria-hidden="true" />
       </button>
       {confirmOpen && (
         <div className="drawer open">
-          <section className="card" aria-label="Form konfirmasi infaq">
+          <section className="card" aria-label="Konfirmasi infaq">
             <form className="form" onSubmit={submit}>
               <div className="fg">
-                <label htmlFor="infaq-name">Nama Donatur</label>
+                <label htmlFor="infaq-name">Nama</label>
                 <input
                   id="infaq-name" value={form.donorName} autoComplete="name"
-                  placeholder="Kosongkan untuk Hamba Allah"
+                  placeholder="Hamba Allah"
                   onChange={(event) => setForm({ ...form, donorName: event.target.value })}
                 />
               </div>
               <div className="row-2 form-row">
                 <div className="fg">
-                  <label htmlFor="infaq-fund">Pos Dana</label>
+                  <label htmlFor="infaq-fund">Pos</label>
                   <select
                     id="infaq-fund" value={form.fundId}
                     onChange={(event) => setForm({ ...form, fundId: event.target.value as FundId })}
@@ -972,7 +1253,7 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
                   </select>
                 </div>
                 <div className="fg">
-                  <label htmlFor="infaq-amount">Nominal (Rp)</label>
+                  <label htmlFor="infaq-amount">Nominal</label>
                   <input
                     id="infaq-amount" value={form.amount} inputMode="numeric" placeholder="50000"
                     onChange={(event) => setForm({ ...form, amount: event.target.value })}
@@ -982,7 +1263,7 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
               </div>
               <div className="row-2 form-row">
                 <div className="fg">
-                  <label htmlFor="infaq-method">Cara Bayar</label>
+                  <label htmlFor="infaq-method">Bayar</label>
                   <select
                     id="infaq-method" value={form.method}
                     onChange={(event) => setForm({
@@ -996,7 +1277,7 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
                   </select>
                 </div>
                 <div className="fg">
-                  <label htmlFor="infaq-date">Tanggal Transfer</label>
+                  <label htmlFor="infaq-date">Tanggal</label>
                   <input
                     id="infaq-date" type="date" value={form.transferDate}
                     onChange={(event) => setForm({ ...form, transferDate: event.target.value })}
@@ -1005,21 +1286,21 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
                 </div>
               </div>
               <div className="fg">
-                <label htmlFor="infaq-note">Catatan / Doa</label>
+                <label htmlFor="infaq-note">Catatan</label>
                 <input
-                  id="infaq-note" value={form.note} placeholder="Semoga berkah..."
+                  id="infaq-note" value={form.note} placeholder="Doa atau catatan"
                   onChange={(event) => setForm({ ...form, note: event.target.value })}
                 />
               </div>
               <div className="fg">
-                <label htmlFor="infaq-proof">Link Bukti Transfer (opsional)</label>
+                <label htmlFor="infaq-proof">Bukti Transfer</label>
                 <input
                   id="infaq-proof" value={form.proofUrl} inputMode="url" placeholder="https://…"
                   onChange={(event) => setForm({ ...form, proofUrl: event.target.value })}
                 />
               </div>
               <button type="submit" className="btn-primary" disabled={status.kind === 'sending'}>
-                {status.kind === 'sending' ? 'Mengirim…' : 'Kirim Konfirmasi'}
+                {status.kind === 'sending' ? 'Mengirim…' : 'Kirim'}
               </button>
               {status.message && (
                 <p className={status.kind === 'error' ? 'form-status error' : 'form-status ok'} role="status">
@@ -1038,14 +1319,14 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
             onClick={() => setDonationOpen((value) => !value)}
           >
             <span>
-              📦 Kebutuhan Donasi Barang
-              <span className="door-sub">Sedekah non-tunai untuk kegiatan masjid</span>
+              Donasi Barang
+              <span className="door-sub">Kebutuhan masjid</span>
             </span>
             <ChevronDown size={20} className={donationOpen ? 'chevron open' : 'chevron'} aria-hidden="true" />
           </button>
           {donationOpen && (
             <div className="drawer open">
-              <section className="card" aria-label="Kebutuhan donasi barang">
+              <section className="card" aria-label="Donasi barang">
                 {donationItems.map((item) => (
                   <div key={item.id} className="info-row">
                     <span>{item.name}</span><strong>{item.qty}</strong>
@@ -1063,10 +1344,10 @@ function InfaqPage({ data, notify }: { data: PortalData; notify: Notify }) {
 type ProfileModal = 'maps' | 'board' | 'facilities' | 'lost' | 'feedback' | 'history' | null;
 
 function ProfilePage({
-  data, dark, largeText, onDark, onLargeText, notify,
+  data, dark, largeText, onDark, onLargeText, onTv, notify,
 }: {
   data: PortalData; dark: boolean; largeText: boolean;
-  onDark: () => void; onLargeText: () => void; notify: Notify;
+  onDark: () => void; onLargeText: () => void; onTv: () => void; notify: Notify;
 }) {
   const { profile } = data.config;
   const content = data.config.content;
@@ -1082,11 +1363,11 @@ function ProfilePage({
   const sendFeedback = (event: FormEvent) => {
     event.preventDefault();
     if (!waDigits) {
-      notify('Kotak saran belum aktif karena WhatsApp humas belum diatur.');
+      notify('WhatsApp humas belum ada.');
       return;
     }
     if (!feedback.message.trim()) {
-      notify('Tulis pesan atau laporan terlebih dahulu.');
+      notify('Tulis pesan dulu.');
       return;
     }
     const text = [
@@ -1101,14 +1382,14 @@ function ProfilePage({
 
   return (
     <>
-      <section className="card" aria-label="Layanan jamaah">
-        <div className="card-head"><div className="card-title">🤝 Layanan Jamaah</div></div>
+      <section className="card" aria-label="Layanan">
+        <div className="card-head"><div className="card-title">Layanan</div></div>
         {services.length > 0 ? (
           <div className="service-grid">
             {services.map((service) => {
               const body = (
                 <>
-                  <h5>{service.icon && <>{service.icon} </>}{service.title}</h5>
+                  <h5>{service.title}</h5>
                   {service.description && <p className="muted">{service.description}</p>}
                 </>
               );
@@ -1125,7 +1406,7 @@ function ProfilePage({
             })}
           </div>
         ) : (
-          <p className="muted">Layanan jamaah belum diisi melalui aplikasi admin.</p>
+          <p className="muted">Belum ada layanan.</p>
         )}
 
         {(waDigits || ambulanceDigits) && (
@@ -1135,12 +1416,12 @@ function ProfilePage({
                 className="btn-primary profile-action" href={`https://wa.me/${waDigits}`}
                 target="_blank" rel="noreferrer"
               >
-                <MessageCircle size={17} aria-hidden="true" /> WA Humas
+                <MessageCircle size={17} aria-hidden="true" /> WhatsApp
               </a>
             )}
             {ambulanceDigits && (
               <a className="btn-sm outline profile-action" href={`tel:+${ambulanceDigits}`}>
-                🚑 Ambulans
+                Ambulans
               </a>
             )}
           </div>
@@ -1149,58 +1430,61 @@ function ProfilePage({
 
       <div className="menu-group">
         <button type="button" className="menu-item" onClick={() => setModal('maps')}>
-          <span>📍 Alamat & Google Maps</span><small>›</small>
+          <span>Alamat</span><small>›</small>
         </button>
         <button type="button" className="menu-item" onClick={() => setModal('board')}>
-          <span>🏛️ Struktur Pengurus BKM</span><small>›</small>
+          <span>Pengurus</span><small>›</small>
         </button>
         <button type="button" className="menu-item" onClick={() => setModal('facilities')}>
-          <span>♿ Fasilitas Ramah Jamaah & Musafir</span><small>›</small>
+          <span>Fasilitas</span><small>›</small>
         </button>
         <button type="button" className="menu-item" onClick={() => setModal('lost')}>
-          <span>🔎 Barang Tertinggal (Lost & Found)</span>
+          <span>Barang Tertinggal</span>
           <small>{lostItems.length ? `${lostItems.length} ›` : '›'}</small>
         </button>
         <button type="button" className="menu-item" onClick={() => setModal('feedback')}>
-          <span>📮 Kotak Saran / Lapor Fasilitas</span><small>›</small>
+          <span>Kotak Saran</span><small>›</small>
         </button>
         <button type="button" className="menu-item" onClick={() => setModal('history')}>
-          <span>📜 Sejarah Masjid</span><small>›</small>
+          <span>Sejarah</span><small>›</small>
         </button>
       </div>
 
-      <div className="menu-group" aria-label="Pengaturan tampilan">
+      <div className="menu-group" aria-label="Tampilan">
         <button type="button" className="menu-item" aria-pressed={largeText} onClick={onLargeText}>
-          <span className="menu-label"><Type size={18} aria-hidden="true" /> Ukuran Huruf Ramah Lansia (A+)</span>
+          <span className="menu-label"><Type size={18} aria-hidden="true" /> Huruf Besar</span>
           <small>{largeText ? 'Besar' : 'Normal'}</small>
         </button>
         <button type="button" className="menu-item" aria-pressed={dark} onClick={onDark}>
-          <span className="menu-label"><Moon size={18} aria-hidden="true" /> Mode Gelap (Malam / Subuh)</span>
+          <span className="menu-label"><Moon size={18} aria-hidden="true" /> Mode Gelap</span>
           <small>{dark ? 'Hidup' : 'Mati'}</small>
+        </button>
+        <button type="button" className="menu-item" onClick={onTv}>
+          <span className="menu-label"><Tv size={18} aria-hidden="true" /> Mode TV</span>
+          <small>›</small>
         </button>
       </div>
 
       <p className="muted small center profile-footer">
-        {data.notice} Data terakhir dimuat{' '}
-        {formatClock(data.loadedAt, data.config.location.timezone)}.
+        {data.notice} Dimuat {formatClock(data.loadedAt, data.config.location.timezone)}.
       </p>
 
       {modal === 'maps' && (
-        <Modal title="📍 Alamat & Lokasi" onClose={() => setModal(null)}>
+        <Modal title="Alamat" onClose={() => setModal(null)}>
           <p className="muted modal-copy">
             {profile.address}, {profile.city}, {profile.province}
           </p>
           <a className="btn-primary modal-action" href={mapsHref} target="_blank" rel="noreferrer">
-            <MapPin size={17} aria-hidden="true" /> Buka Google Maps
+            <MapPin size={17} aria-hidden="true" /> Buka Peta
           </a>
         </Modal>
       )}
 
       {modal === 'board' && (
-        <Modal title="🏛️ Struktur Pengurus BKM" onClose={() => setModal(null)}>
+        <Modal title="Pengurus" onClose={() => setModal(null)}>
           <div className="modal-list">
             {data.config.boardMembers.length === 0 && (
-              <p className="muted">Belum ada data pengurus.</p>
+              <p className="muted">Belum ada pengurus.</p>
             )}
             {data.config.boardMembers.map((member) => (
               <div key={member.id} className="info-row">
@@ -1213,10 +1497,10 @@ function ProfilePage({
       )}
 
       {modal === 'facilities' && (
-        <Modal title="♿ Fasilitas Ramah Jamaah" onClose={() => setModal(null)}>
+        <Modal title="Fasilitas" onClose={() => setModal(null)}>
           <div className="modal-list">
             {data.config.facilities.length === 0 && (
-              <p className="muted">Belum ada data fasilitas.</p>
+              <p className="muted">Belum ada fasilitas.</p>
             )}
             {data.config.facilities.map((facility) => (
               <div key={facility} className="info-row">
@@ -1229,9 +1513,9 @@ function ProfilePage({
       )}
 
       {modal === 'lost' && (
-        <Modal title="🔎 Barang Tertinggal" onClose={() => setModal(null)}>
+        <Modal title="Barang Tertinggal" onClose={() => setModal(null)}>
           <div className="modal-list">
-            {lostItems.length === 0 && <p className="muted">Belum ada barang tertinggal yang dicatat.</p>}
+            {lostItems.length === 0 && <p className="muted">Belum ada barang tertinggal.</p>}
             {lostItems.map((item) => (
               <div key={item.id} className="info-row lost-row">
                 <span>
@@ -1247,11 +1531,9 @@ function ProfilePage({
       )}
 
       {modal === 'feedback' && (
-        <Modal title="📮 Kotak Saran / Lapor Fasilitas" onClose={() => setModal(null)}>
+        <Modal title="Kotak Saran" onClose={() => setModal(null)}>
           {!waDigits && (
-            <p className="inline-note">
-              Kotak saran belum aktif karena nomor WhatsApp humas belum diatur admin.
-            </p>
+            <p className="inline-note">WhatsApp humas belum ada.</p>
           )}
           <form className="form" onSubmit={sendFeedback}>
             <div className="fg">
@@ -1266,32 +1548,32 @@ function ProfilePage({
               </select>
             </div>
             <div className="fg">
-              <label htmlFor="feedback-name">Nama (opsional)</label>
+              <label htmlFor="feedback-name">Nama</label>
               <input
                 id="feedback-name" value={feedback.name} placeholder="Hamba Allah"
                 onChange={(event) => setFeedback({ ...feedback, name: event.target.value })}
               />
             </div>
             <div className="fg">
-              <label htmlFor="feedback-message">Pesan / Laporan</label>
+              <label htmlFor="feedback-message">Pesan</label>
               <textarea
                 id="feedback-message" value={feedback.message}
-                placeholder="Tulis pesan atau fasilitas rusak..."
+                placeholder="Tulis pesan…"
                 onChange={(event) => setFeedback({ ...feedback, message: event.target.value })}
                 required
               />
             </div>
             <button type="submit" className="btn-primary" disabled={!waDigits}>
-              Kirim ke Pengurus
+              Kirim
             </button>
           </form>
         </Modal>
       )}
 
       {modal === 'history' && (
-        <Modal title="📜 Sejarah Masjid" onClose={() => setModal(null)}>
+        <Modal title="Sejarah" onClose={() => setModal(null)}>
           <p className="muted modal-copy">
-            {profile.history || 'Sejarah masjid akan diisi melalui aplikasi admin.'}
+            {profile.history || 'Belum ada sejarah.'}
           </p>
           <button type="button" className="btn-primary" onClick={() => setModal(null)}>Tutup</button>
         </Modal>
@@ -1307,14 +1589,14 @@ function EventModal({
 }) {
   const saveCalendar = () => {
     if (!event.startsAt) {
-      notify('Waktu kegiatan belum ditentukan.');
+      notify('Waktu belum ada.');
       return;
     }
     const end = event.endsAt ?? new Date(event.startsAt.getTime() + 3600000);
     const stamp = (date: Date) => date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
     const escape = (value: string) => value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,');
     const ics = [
-      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Aplikasi Masjid//Portal Jamaah//ID',
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Aplikasi Masjid//ID',
       'BEGIN:VEVENT', `UID:${event.id}@aplikasi-masjid`,
       `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(event.startsAt)}`,
       `DTEND:${stamp(end)}`, `SUMMARY:${escape(event.title)}`,
@@ -1322,8 +1604,8 @@ function EventModal({
       `LOCATION:${escape(event.location || data.config.profile.name)}`,
       'END:VEVENT', 'END:VCALENDAR',
     ].join('\r\n');
-    downloadText('jadwal-kajian.ics', ics, 'text/calendar;charset=utf-8');
-    notify('Kalender kajian diunduh!');
+    downloadText('agenda.ics', ics, 'text/calendar;charset=utf-8');
+    notify('Kalender tersimpan.');
   };
 
   return (
@@ -1338,7 +1620,7 @@ function EventModal({
       {event.description && <p className="muted modal-copy">{event.description}</p>}
       <div className="row-2 modal-actions">
         <button type="button" className="btn-sm" onClick={saveCalendar} disabled={!event.startsAt}>
-          Simpan Kalender
+          Simpan
         </button>
         <button type="button" className="btn-sm outline" onClick={onClose}>Tutup</button>
       </div>
@@ -1346,7 +1628,7 @@ function EventModal({
   );
 }
 
-function TvScreen({ data }: { data: PortalData }) {
+function TvScreen({ data, onExit }: { data: PortalData; onExit: () => void }) {
   const now = useNow();
   const tz = data.config.location.timezone;
   const times = useMemo(() => prayerTimesFor(data.config, now), [data.config, now]);
@@ -1414,13 +1696,17 @@ function TvScreen({ data }: { data: PortalData }) {
   const shiftStyle = {
     transform: `translate(${[0, 3, 0, -3][shift]}px, ${[0, 2, -2, 0][shift]}px)`,
   };
+  const exitBtn = (
+    <button type="button" className="tv-exit tv-exit-float" onClick={onExit}>Keluar</button>
+  );
 
   if (phase.phase === 'quiet' && phase.prayer) {
     return (
       <div className="tv tv-quiet" style={shiftStyle}>
+        {exitBtn}
         <span className="tv-quiet-label">Waktu {phase.prayer.label}</span>
-        <strong>Mohon tenang, shalat sedang berlangsung</strong>
-        <span>Matikan atau senyapkan telepon genggam</span>
+        <strong>Shalat berlangsung</strong>
+        <span>Senyapkan HP</span>
         <span className="tv-quiet-clock">{formatClock(now, tz)}</span>
       </div>
     );
@@ -1429,9 +1715,10 @@ function TvScreen({ data }: { data: PortalData }) {
   if (phase.phase === 'iqamah' && phase.prayer?.iqamah) {
     return (
       <div className="tv tv-iqamah" style={shiftStyle}>
-        <span className="tv-iqamah-label">Menuju Iqomah {phase.prayer.label}</span>
+        {exitBtn}
+        <span className="tv-iqamah-label">Iqomah {phase.prayer.label}</span>
         <strong className="tv-iqamah-clock">{countdownText(phase.prayer.iqamah, now)}</strong>
-        <span>Mohon luruskan dan rapatkan shaf, serta nonaktifkan dering HP</span>
+        <span>Luruskan shaf. Senyapkan HP.</span>
         <span className="tv-quiet-clock">{formatClock(now, tz)}</span>
       </div>
     );
@@ -1456,11 +1743,14 @@ function TvScreen({ data }: { data: PortalData }) {
             </span>
           </div>
         </div>
-        <div className="tv-clock" aria-label="Jam sekarang">{formatClock(now, tz, true)}</div>
+        <div className="tv-head-right">
+          <button type="button" className="tv-exit" onClick={onExit}>Keluar</button>
+          <div className="tv-clock" aria-label="Jam sekarang">{formatClock(now, tz, true)}</div>
+        </div>
       </header>
 
       <div className="tv-main">
-        <section className="tv-slide" aria-label="Poster dan pengumuman TV">
+        <section className="tv-slide" aria-label="Poster">
           {banners.length > 1 && (
             <div className="tv-pbars" aria-hidden="true">
               {banners.map((item, i) => (
@@ -1481,8 +1771,8 @@ function TvScreen({ data }: { data: PortalData }) {
             <img src={banner.imageUrl} alt={banner.title} className="tv-slide-img" />
           ) : (
             <div className="tv-poster-fallback">
-              <span className="tv-slide-badge">Pengumuman masjid</span>
-              <strong>{banner?.title ?? 'Selamat datang di masjid'}</strong>
+              <span className="tv-slide-badge">Pengumuman</span>
+              <strong>{banner?.title ?? 'Selamat datang'}</strong>
               <span>{banner?.subtitle ?? data.config.profile.tagline}</span>
             </div>
           )}
@@ -1495,8 +1785,8 @@ function TvScreen({ data }: { data: PortalData }) {
         </section>
 
         <aside className="tv-side">
-          <section className="tv-panel tv-countdown-panel" aria-label="Hitung mundur shalat">
-            <h2>Menuju {nextEffective?.label ?? 'Shalat Berikutnya'}</h2>
+          <section className="tv-panel tv-countdown-panel" aria-label="Shalat berikutnya">
+            <h2>{nextEffective?.label ?? 'Shalat Berikutnya'}</h2>
             <strong className="tv-countdown num">
               {nextEffective ? countdownText(nextEffective.date, now) : '--:--'}
             </strong>
@@ -1509,20 +1799,20 @@ function TvScreen({ data }: { data: PortalData }) {
           </section>
 
           {data.config.tv.showCashBalance && (
-            <section className="tv-panel tv-cash" aria-label="Saldo kas masjid">
-              <span>Saldo Kas Masjid</span>
+            <section className="tv-panel tv-cash" aria-label="Saldo kas">
+              <span>Saldo Kas</span>
               <strong className="num">{rupiah.format(data.summary.totalBalance)}</strong>
             </section>
           )}
 
           {data.config.tv.showQrPortal && (
-            <section className="tv-panel tv-qr-panel" aria-label="QR portal jamaah">
+            <section className="tv-panel tv-qr-panel" aria-label="QR">
               <div className="tv-qr">
                 {qrUrl
-                  ? <img src={qrUrl} alt="QR menuju portal jamaah" />
+                  ? <img src={qrUrl} alt="QR" />
                   : <div className="tv-qr-box">{window.location.origin}</div>}
               </div>
-              <span>Pindai untuk membuka<br />portal jamaah di HP</span>
+              <span>Pindai untuk membuka</span>
             </section>
           )}
         </aside>
@@ -1540,7 +1830,7 @@ function TvScreen({ data }: { data: PortalData }) {
         ))}
       </div>
 
-      <footer className="tv-ticker" aria-label="Running text">
+      <footer className="tv-ticker" aria-label="Info">
         <span className="ticker-badge">INFO</span>
         <div className="tv-ticker-wrap">
           <div className="tv-ticker-track">

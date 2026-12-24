@@ -83,6 +83,20 @@ service cloud.firestore {
           || value.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'));
     }
 
+    // Bukti kas transaksi asli (hanya admin/bendahara): upload dari HP
+    // sebagai data URI base64 maks 420000 char, atau URL https maks
+    // 1000 char, atau kosong/tidak ada. Pending infaq jamaah tetap
+    // https saja agar tidak jadi spam kuota.
+    function optionalProofImageOrEmpty(data, key) {
+      return !(key in data)
+        || (data[key] is string
+          && (data[key] == ''
+            || (data[key].size() <= 1000
+              && data[key].matches('^https://[^\\s]+$'))
+            || (data[key].size() <= 420000
+              && data[key].matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'))));
+    }
+
     function isDateString(value) {
       return value is string
         && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
@@ -506,7 +520,7 @@ service cloud.firestore {
         && data.source in ['manual', 'infaq']
         && optionalString(data, 'referenceId', 160)
         && optionalString(data, 'donorName', 120)
-        && optionalHttpsOrEmpty(data, 'proofUrl', 1000)
+        && optionalProofImageOrEmpty(data, 'proofUrl')
         && data.status in ['posted', 'void']
         && optionalString(data, 'voidReason', 500)
         && isRecentTimestamp(data.createdAt)

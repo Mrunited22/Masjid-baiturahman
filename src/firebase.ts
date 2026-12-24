@@ -310,7 +310,7 @@ export async function loadPortalData(): Promise<PortalData> {
       || banners.length > 0 || events.length > 0 || fridayOfficers.length > 0 || transactions.length > 0;
 
     if (!hasRemote) {
-      return fallbackData('Database masih kosong. Menampilkan data contoh sampai admin mengisi data.');
+      return fallbackData('Data contoh.');
     }
 
     const data: PortalData = {
@@ -324,8 +324,8 @@ export async function loadPortalData(): Promise<PortalData> {
       transactions,
       source: 'firestore',
       notice: config.isExampleData
-        ? 'Data masih contoh. Ganti melalui aplikasi admin.'
-        : 'Data terhubung dari database masjid.',
+        ? 'Data contoh.'
+        : 'Data terbaru.',
       loadedAt: new Date(),
     };
     saveCache(data);
@@ -335,14 +335,14 @@ export async function loadPortalData(): Promise<PortalData> {
     if (cached) {
       return {
         ...cached,
-        notice: 'Tidak dapat memuat data terbaru. Menampilkan data terakhir yang tersimpan.',
+        notice: 'Data terakhir.',
       };
     }
     const code = (error as { code?: string })?.code ?? '';
     if (code.includes('permission-denied')) {
-      return fallbackData('Akses data publik belum dibuka Rules Firestore. Menampilkan data contoh.');
+      return fallbackData('Data contoh.');
     }
-    return fallbackData('Sedang offline atau database belum terjangkau. Menampilkan data contoh.');
+    return fallbackData('Sedang offline. Data contoh.');
   }
 }
 
@@ -359,7 +359,7 @@ export interface InfaqSubmission {
 export async function submitInfaq(input: InfaqSubmission): Promise<string> {
   const firestore = firestoreDb();
   if (!firestore) {
-    throw new Error('Konfigurasi Firebase belum lengkap, konfirmasi belum dapat dikirim.');
+    throw new Error('Belum dapat dikirim.');
   }
   const ref = await addDoc(collection(firestore, 'mosques', MOSQUE_ID, 'pending_infaq'), {
     mosqueId: MOSQUE_ID,

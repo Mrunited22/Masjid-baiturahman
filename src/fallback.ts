@@ -16,7 +16,7 @@ function isoDate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-export function fallbackData(notice = 'Menampilkan data contoh. Data asli akan tampil setelah diisi admin dan Rules Firestore aktif.'): PortalData {
+export function fallbackData(notice = 'Data contoh.'): PortalData {
   const friday = nextWeekday(5, 12, 0);
   const kajian = nextWeekday(6, 19, 30);
   const kajian2 = nextWeekday(3, 19, 30);
@@ -29,7 +29,7 @@ export function fallbackData(notice = 'Menampilkan data contoh. Data asli akan t
       isExampleData: true,
       profile: {
         name: 'Masjid Contoh',
-        tagline: 'Data contoh — ganti melalui aplikasi admin',
+        tagline: 'Data contoh',
         address: 'Jl. Contoh No. 1, Makassar',
         city: 'Makassar',
         province: 'Sulawesi Selatan',
@@ -37,7 +37,7 @@ export function fallbackData(notice = 'Menampilkan data contoh. Data asli akan t
         logoUrl: '',
         photoUrl: '',
         whatsappHumas: '',
-        history: 'Sejarah masjid akan diisi melalui aplikasi admin.',
+        history: 'Belum ada sejarah.',
       },
       location: { latitude: -5.1477, longitude: 119.4327, timezone: 'Asia/Makassar', prayerCityId: null },
       prayer: {
@@ -74,9 +74,9 @@ export function fallbackData(notice = 'Menampilkan data contoh. Data asli akan t
         { id: 'contoh-2', name: 'Nama Bendahara (contoh)', role: 'Bendahara' },
         { id: 'contoh-3', name: 'Nama Humas (contoh)', role: 'Humas' },
       ],
-      facilities: ['Ruang shalat utama', 'Tempat wudhu', 'Toilet', 'Parkir', 'Perpustakaan kecil'],
+      facilities: ['Ruang shalat utama', 'Tempat wudhu', 'Toilet', 'Parkir'],
       content: {
-        announcement: 'Contoh pengumuman — ganti melalui aplikasi admin.',
+        announcement: 'Contoh pengumuman.',
         hadith: {
           arabic: 'تَبَسُّمُكَ فِي وَجْهِ أَخِيكَ صَدَقَةٌ',
           text: 'Senyummu di hadapan saudaramu adalah sedekah.',
@@ -93,19 +93,19 @@ export function fallbackData(notice = 'Menampilkan data contoh. Data asli akan t
           },
         ],
         services: [
-          { id: 'contoh-layanan-1', icon: '🚑', title: 'Ambulans 24 Jam', description: 'Contoh layanan — atur melalui admin.', url: '' },
-          { id: 'contoh-layanan-2', icon: '🕊️', title: 'Layanan Jenazah', description: 'Contoh layanan — atur melalui admin.', url: '' },
-          { id: 'contoh-layanan-3', icon: '📖', title: 'TPA / TPQ', description: 'Contoh jadwal — atur melalui admin.', url: '' },
-          { id: 'contoh-layanan-4', icon: '🏛️', title: 'Pinjam Aula', description: 'Contoh layanan — atur melalui admin.', url: '' },
+          { id: 'contoh-layanan-1', icon: '', title: 'Ambulans', description: 'Contoh layanan.', url: '' },
+          { id: 'contoh-layanan-2', icon: '', title: 'Jenazah', description: 'Contoh layanan.', url: '' },
+          { id: 'contoh-layanan-3', icon: '', title: 'TPA / TPQ', description: 'Contoh jadwal.', url: '' },
+          { id: 'contoh-layanan-4', icon: '', title: 'Pinjam Aula', description: 'Contoh layanan.', url: '' },
         ],
         lostItems: [
-          { id: 'contoh-barang-1', title: 'Contoh barang tertinggal', detail: 'Ganti melalui aplikasi admin.', date: '' },
+          { id: 'contoh-barang-1', title: 'Contoh barang', detail: 'Data contoh.', date: '' },
         ],
         donationItems: [
           { id: 'contoh-donasi-1', name: 'Air mineral dus (contoh)', qty: '6 Dus' },
           { id: 'contoh-donasi-2', name: 'Mushaf Al-Qur’an tajwid (contoh)', qty: '15 Eks' },
         ],
-        renovation: { title: 'Contoh target renovasi', current: 34500000, target: 50000000 },
+        renovation: { title: 'Renovasi Masjid', current: 34500000, target: 50000000 },
         ambulancePhone: '',
       },
     },
@@ -130,7 +130,7 @@ export function fallbackData(notice = 'Menampilkan data contoh. Data asli akan t
       },
       {
         id: 'contoh-banner-3', mosqueId: 'masjid-pilot',
-        title: 'Infaq Pembangunan', subtitle: 'QRIS resmi akan tampil setelah diatur admin',
+        title: 'Infaq Pembangunan', subtitle: 'QRIS belum tersedia',
         imageUrl: '', linkUrl: '', startsAt: null, endsAt: null, sortOrder: 3, isActive: true,
       },
     ],
@@ -154,7 +154,7 @@ export function fallbackData(notice = 'Menampilkan data contoh. Data asli akan t
       {
         id: 'contoh-jumat-1', mosqueId: 'masjid-pilot', date: isoDate(friday),
         khatib: 'Khatib Contoh', imam: 'Imam Contoh', muadzin: 'Muadzin Contoh',
-        bilal: 'Bilal Contoh', notes: 'Data contoh, diganti lewat admin.',
+        bilal: 'Bilal Contoh', notes: 'Data contoh.',
       },
     ],
     transactions: [

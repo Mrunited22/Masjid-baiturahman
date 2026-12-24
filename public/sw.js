@@ -1,4 +1,4 @@
-const CACHE = 'portal-masjid-v1';
+const CACHE = 'portal-masjid-v2';
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
