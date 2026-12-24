@@ -161,10 +161,18 @@ export function formatGregorian(date: Date, timeZone: string): string {
 
 export function formatHijri(date: Date, adjustmentDays = 0): string {
   const adjusted = new Date(date.getTime() + adjustmentDays * 86400000);
+  const months = [
+    'Muharram', 'Safar', 'Rabiulawal', 'Rabiulakhir', 'Jumadilawal', 'Jumadilakhir',
+    'Rajab', 'Syakban', 'Ramadan', 'Syawal', 'Zulkaidah', 'Zulhijah',
+  ];
   try {
-    return new Intl.DateTimeFormat('id-ID-u-ca-islamic', {
-      day: 'numeric', month: 'long', year: 'numeric',
-    }).format(adjusted);
+    const parts = new Intl.DateTimeFormat('id-ID-u-ca-islamic', {
+      day: 'numeric', month: 'numeric', year: 'numeric',
+    }).formatToParts(adjusted);
+    const value = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+    const month = months[Number(value('month')) - 1];
+    if (!value('day') || !month || !value('year')) return '';
+    return `${value('day')} ${month} ${value('year')} H`;
   } catch {
     return '';
   }
