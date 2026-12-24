@@ -72,6 +72,17 @@ service cloud.firestore {
       return !(key in data) || isHttpsOrEmpty(data[key], maxLength);
     }
 
+    // Gambar pilot dapat diupload dari HP, dikompres admin, lalu disimpan
+    // sebagai data URI base64 di Firestore. Batas per field menjaga dokumen
+    // config (hero + logo + QRIS) tetap di bawah batas ukuran Firestore.
+    // URL https tetap diterima sebagai cadangan.
+    function isImageSourceOrEmpty(value, maxLength) {
+      return isString(value, maxLength)
+        && (value == ''
+          || value.matches('^https://[^\\s]+$')
+          || value.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'));
+    }
+
     function isDateString(value) {
       return value is string
         && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
@@ -134,8 +145,8 @@ service cloud.firestore {
         && isString(profile.city, 120)
         && isString(profile.province, 120)
         && isHttpsOrEmpty(profile.mapsUrl, 1000)
-        && isHttpsOrEmpty(profile.logoUrl, 1000)
-        && isHttpsOrEmpty(profile.photoUrl, 1000)
+        && isImageSourceOrEmpty(profile.logoUrl, 120000)
+        && isImageSourceOrEmpty(profile.photoUrl, 360000)
         && isString(profile.whatsappHumas, 24)
         && isString(profile.history, 5000);
     }
@@ -248,15 +259,68 @@ service cloud.firestore {
         && validFund(finance.funds[2], 'sosial')
         && finance.bankAccounts is list
         && finance.bankAccounts.size() <= 5
-        && isHttpsOrEmpty(finance.qrisImageUrl, 1000)
+        && isImageSourceOrEmpty(finance.qrisImageUrl, 220000)
         && isString(finance.qrisMerchantName, 160);
+    }
+
+    function validPortalContent(content) {
+      // Konten portal bersifat opsional agar config lama tetap valid.
+      // Rules membatasi bentuk map, panjang string utama, dan ukuran list.
+      // Firestore Rules tidak punya loop untuk memeriksa setiap elemen list;
+      // admin app wajib memvalidasi field tiap video/layanan/barang/donasi
+      // (termasuk URL http/https dan kind full/shorts) sebelum menulis.
+      return content is map
+        && content.keys().hasOnly([
+          'announcement', 'hadith', 'youtubeVideos', 'services',
+          'lostItems', 'donationItems', 'renovation', 'ambulancePhone'
+        ])
+        && optionalString(content, 'announcement', 500)
+        && optionalString(content, 'ambulancePhone', 24)
+        && (!('ambulancePhone' in content)
+          || content.ambulancePhone.matches('^\\+?[0-9]{0,15}$'))
+        && (!('hadith' in content) || (
+          content.hadith is map
+          && content.hadith.keys().hasOnly(['arabic', 'text', 'source'])
+          && content.hadith.keys().hasAll(['arabic', 'text', 'source'])
+          && isString(content.hadith.arabic, 1000)
+          && isString(content.hadith.text, 1000)
+          && isString(content.hadith.source, 160)
+        ))
+        && (!('youtubeVideos' in content) || (
+          content.youtubeVideos is list
+          && content.youtubeVideos.size() <= 20
+        ))
+        && (!('services' in content) || (
+          content.services is list
+          && content.services.size() <= 30
+        ))
+        && (!('lostItems' in content) || (
+          content.lostItems is list
+          && content.lostItems.size() <= 30
+        ))
+        && (!('donationItems' in content) || (
+          content.donationItems is list
+          && content.donationItems.size() <= 30
+        ))
+        && (!('renovation' in content) || (
+          content.renovation is map
+          && content.renovation.keys().hasOnly(['title', 'current', 'target'])
+          && content.renovation.keys().hasAll(['title', 'current', 'target'])
+          && isString(content.renovation.title, 180)
+          && content.renovation.current is int
+          && content.renovation.current >= 0
+          && content.renovation.current <= 100000000000
+          && content.renovation.target is int
+          && content.renovation.target >= 0
+          && content.renovation.target <= 100000000000
+        ));
     }
 
     function validConfig(data, mosqueId) {
       return data.keys().hasOnly([
           'mosqueId', 'isExampleData', 'profile', 'location', 'prayer',
           'finance', 'features', 'tv', 'theme', 'boardMembers',
-          'facilities', 'updatedAt', 'updatedBy'
+          'facilities', 'content', 'updatedAt', 'updatedBy'
         ])
         && data.keys().hasAll([
           'mosqueId', 'isExampleData', 'profile', 'location', 'prayer',
@@ -294,6 +358,7 @@ service cloud.firestore {
         && data.boardMembers.size() <= 30
         && data.facilities is list
         && data.facilities.size() <= 50
+        && (!('content' in data) || validPortalContent(data.content))
         && (!('updatedAt' in data) || isRecentTimestamp(data.updatedAt))
         && optionalString(data, 'updatedBy', 128);
     }
@@ -356,7 +421,7 @@ service cloud.firestore {
         && data.mosqueId == mosqueId
         && isNonEmptyString(data.title, 160)
         && isString(data.subtitle, 300)
-        && isHttpsOrEmpty(data.imageUrl, 1000)
+        && isImageSourceOrEmpty(data.imageUrl, 420000)
         && isHttpsOrEmpty(data.linkUrl, 1000)
         && isTimestampStringOrNull(data.startsAt)
         && isTimestampStringOrNull(data.endsAt)

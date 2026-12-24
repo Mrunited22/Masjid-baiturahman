@@ -72,6 +72,17 @@ service cloud.firestore {
       return !(key in data) || isHttpsOrEmpty(data[key], maxLength);
     }
 
+    // Gambar pilot dapat diupload dari HP, dikompres admin, lalu disimpan
+    // sebagai data URI base64 di Firestore. Batas per field menjaga dokumen
+    // config (hero + logo + QRIS) tetap di bawah batas ukuran Firestore.
+    // URL https tetap diterima sebagai cadangan.
+    function isImageSourceOrEmpty(value, maxLength) {
+      return isString(value, maxLength)
+        && (value == ''
+          || value.matches('^https://[^\\s]+$')
+          || value.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'));
+    }
+
     function isDateString(value) {
       return value is string
         && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
@@ -134,8 +145,8 @@ service cloud.firestore {
         && isString(profile.city, 120)
         && isString(profile.province, 120)
         && isHttpsOrEmpty(profile.mapsUrl, 1000)
-        && isHttpsOrEmpty(profile.logoUrl, 1000)
-        && isHttpsOrEmpty(profile.photoUrl, 1000)
+        && isImageSourceOrEmpty(profile.logoUrl, 120000)
+        && isImageSourceOrEmpty(profile.photoUrl, 360000)
         && isString(profile.whatsappHumas, 24)
         && isString(profile.history, 5000);
     }
@@ -248,7 +259,7 @@ service cloud.firestore {
         && validFund(finance.funds[2], 'sosial')
         && finance.bankAccounts is list
         && finance.bankAccounts.size() <= 5
-        && isHttpsOrEmpty(finance.qrisImageUrl, 1000)
+        && isImageSourceOrEmpty(finance.qrisImageUrl, 220000)
         && isString(finance.qrisMerchantName, 160);
     }
 
@@ -410,7 +421,7 @@ service cloud.firestore {
         && data.mosqueId == mosqueId
         && isNonEmptyString(data.title, 160)
         && isString(data.subtitle, 300)
-        && isHttpsOrEmpty(data.imageUrl, 1000)
+        && isImageSourceOrEmpty(data.imageUrl, 420000)
         && isHttpsOrEmpty(data.linkUrl, 1000)
         && isTimestampStringOrNull(data.startsAt)
         && isTimestampStringOrNull(data.endsAt)
