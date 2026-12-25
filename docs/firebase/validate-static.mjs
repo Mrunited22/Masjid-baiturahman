@@ -59,6 +59,15 @@ check(rules.includes("request.resource.data.createdBy == request.auth.uid"), 'Va
 check(rules.includes("approvedInfaqTransactionExists"), 'Pengaman persetujuan infaq deterministik tidak ditemukan');
 check(rules.includes("unchanged(['finance']) || isAdmin(mosqueId)"), 'Pengaman finance admin-only tidak ditemukan');
 check(rules.includes('function validPortalContent(content)'), 'Validasi content portal tidak ditemukan');
+check(rules.includes('function isSystemTimestamp(value)'), 'Timestamp sistem == request.time tidak ditemukan');
+check(!rules.includes('isRecentTimestamp'), 'isRecentTimestamp lama masih ada');
+check(rules.includes("'featuresVersion'"), 'featuresVersion belum diterima rules');
+check(rules.includes('isMonthKey(data.monthKey)'), 'monthKey summary belum divalidasi');
+check(rules.includes("'openingBalances'"), 'openingBalances summary belum diterima rules');
+check(rules.includes("'publicDescription'"), 'publicDescription transaksi belum diterima rules');
+check(rules.includes('validBankAccountAt(finance.bankAccounts, 4)'), 'bankAccounts indeks tetap 0..4 belum divalidasi');
+check(!rules.includes("'entityType'"), 'Skema audit entityType lama masih diterima');
+check(!rules.includes("'summary', 'detail', 'metadata'"), 'Skema audit lama masih diterima');
 check(rules.includes("!('content' in data) || validPortalContent(data.content)"), 'Content portal belum opsional di validConfig');
 
 if (firebaseJson) {
@@ -68,7 +77,16 @@ if (firebaseJson) {
   check(!firebaseJson.storage, 'firebase.json tidak boleh memuat storage pada paket ini');
 }
 if (indexes) {
-  check(Array.isArray(indexes.indexes) && indexes.indexes.length >= 5, 'Indexes terlalu sedikit/tidak valid');
+  const shape = (indexes.indexes || []).map((ix) =>
+    `${ix.collectionGroup}:${(ix.fields || []).map((f) => `${f.fieldPath}:${f.order}`).join(',')}`);
+  const expected = [
+    'banners:mosqueId:ASCENDING,isActive:ASCENDING,sortOrder:ASCENDING',
+    'events:mosqueId:ASCENDING,isActive:ASCENDING,startsAt:ASCENDING',
+    'friday_officers:mosqueId:ASCENDING,date:ASCENDING',
+    'public_transactions:mosqueId:ASCENDING,status:ASCENDING,date:DESCENDING',
+  ];
+  check(JSON.stringify(shape) === JSON.stringify(expected),
+    `Indexes harus tepat 4 composite query portal, ditemukan: ${shape.join(' | ')}`);
 }
 if (seed) {
   check(Array.isArray(seed.documents), 'Seed documents bukan array');

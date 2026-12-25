@@ -159,7 +159,18 @@ export function formatGregorian(date: Date, timeZone: string): string {
   }).format(date);
 }
 
-export function formatHijri(date: Date, adjustmentDays = 0): string {
+export function dateKeyInTz(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(date);
+  } catch {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+}
+
+export function formatHijri(date: Date, adjustmentDays = 0, timeZone?: string): string {
   const adjusted = new Date(date.getTime() + adjustmentDays * 86400000);
   const months = [
     'Muharram', 'Safar', 'Rabiulawal', 'Rabiulakhir', 'Jumadilawal', 'Jumadilakhir',
@@ -167,6 +178,7 @@ export function formatHijri(date: Date, adjustmentDays = 0): string {
   ];
   try {
     const parts = new Intl.DateTimeFormat('id-ID-u-ca-islamic', {
+      ...(timeZone ? { timeZone } : {}),
       day: 'numeric', month: 'numeric', year: 'numeric',
     }).formatToParts(adjusted);
     const value = (type: string) => parts.find((part) => part.type === type)?.value ?? '';

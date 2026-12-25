@@ -57,18 +57,20 @@ export function fallbackData(notice = 'Data contoh.'): PortalData {
         qrisImageUrl: '',
         qrisMerchantName: '',
       },
+      // Data contoh menampilkan semua bagian, sama seperti portal selama ini.
       features: {
         poster: true, cashReport: true, fridayOfficers: true, studySchedule: true,
-        infaq: true, tvMode: true, youtube: false, dailyHadith: false,
-        services: false, lostAndFound: false, feedback: false,
+        infaq: true, tvMode: true, youtube: true, dailyHadith: true,
+        services: true, lostAndFound: true, feedback: true,
       },
+      featuresVersion: 1,
       tv: {
         runningText: 'Selamat datang di masjid. Mohon jaga ketenangan dan kebersihan.',
         posterDurationSeconds: 8,
         showCashBalance: true,
         showQrPortal: true,
       },
-      theme: { preset: 'emerald-gold', defaultMode: 'light' },
+      theme: { preset: 'zamrud', defaultMode: 'light' },
       boardMembers: [
         { id: 'contoh-1', name: 'Nama Ketua DKM (contoh)', role: 'Ketua DKM' },
         { id: 'contoh-2', name: 'Nama Bendahara (contoh)', role: 'Bendahara' },

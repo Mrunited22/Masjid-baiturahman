@@ -1,13 +1,17 @@
 # QA Checklist Firebase, Keamanan, dan Integrasi
 
-Status paket ini: rules dan seed dibuat lokal. Rules **belum** diuji dengan Firebase Emulator karena lingkungan Agen 3 tidak memiliki Java dan Firebase CLI. Validasi statis bukan pengganti uji emulator.
+Status paket ini: rules/indexes dibuat lokal, **belum dideploy** dan rules
+**belum** diuji Firebase Emulator (lingkungan agen tidak memiliki Java;
+percobaan Agen D dicatat di laporan integrasi). Validasi statis bukan
+pengganti uji emulator.
 
-## Validasi lokal yang dijalankan Agen 3
+## Validasi lokal yang dijalankan
 
-- [x] `node validate-static.mjs`
+- [x] `npm test` di `firebase/` (validate-static + payload-audit)
 - [x] `node seed.mjs` dalam mode dry-run
 - [x] JSON `firebase.json`, indexes, seed, dan `.firebaserc.example` valid
 - [x] Tidak ada `allow read, write: if true`
+- [x] Test logika admin (`npm test`, 10) dan portal (`npm test`, 42)
 - [ ] Kompilasi rules oleh Firebase CLI/emulator
 - [ ] Rules unit test dengan `@firebase/rules-unit-testing`
 - [ ] Uji query nyata portal/admin terhadap emulator
@@ -57,8 +61,16 @@ Gunakan mosque `masjid-pilot` dan mosque pembanding `masjid-lain`. Setiap role d
 - [ ] Mengubah dashboard summary.
 - [ ] Menyetujui/menolak pending infaq.
 - [ ] Mengubah banner/event/petugas ditolak.
+- [ ] Menu Video tidak tampil untuk bendahara; menulis `content.youtubeVideos`/tema config ditolak rules.
 - [ ] Membaca membership pengurus lain ditolak.
 - [ ] Membaca audit log ditolak.
+
+### Tema config
+
+- [ ] Preset `zamrud`, `navy-emas`, `teal`, `coklat-hangat`, `ungu-lembut` dapat disimpan admin/humas dan tampil di portal/TV dengan teks terbaca.
+- [ ] Config legacy `emerald-gold` tetap dapat disimpan (termasuk simpan section lain) dan tampil sebagai zamrud.
+- [ ] Preset bebas/kosong, `defaultMode` di luar `light|dark|system`, dan field asing di `theme` ditolak.
+- [ ] Bendahara/remaja mengubah tema ditolak.
 
 ### Humas
 
@@ -79,8 +91,9 @@ Gunakan mosque `masjid-pilot` dan mosque pembanding `masjid-lain`. Setiap role d
 - [ ] Mengaktifkan draft ditolak.
 - [ ] Mengubah/menghapus draft orang lain ditolak.
 - [ ] Menghapus banner/event ditolak.
-- [ ] Mengubah config, petugas, kas, pending, membership ditolak.
-- [ ] Membaca banner/event draft milik sendiri berhasil melalui membership; publik tetap tidak bisa.
+- [ ] Mengubah config (termasuk jadwal shalat/iqamah dan tema), petugas, kas, pending, membership ditolak.
+- [ ] Sesudah humas/admin mengaktifkan draft, remaja tidak dapat mengedit atau menonaktifkannya lagi.
+- [ ] Membaca banner/event draft milik sendiri berhasil melalui membership; publik tetap tidak bisa. (Remaja sebagai member juga dapat membaca draft member lain, tetapi tidak mengubahnya; tidak ada antrean approval/notifikasi khusus.)
 
 ### Integritas keuangan
 
@@ -101,24 +114,27 @@ Gunakan mosque `masjid-pilot` dan mosque pembanding `masjid-lain`. Setiap role d
 
 ## Uji integrasi portal/admin
 
-- [ ] Portal query banner selalu memakai filter `isActive == true` (saat diperiksa Agen 3 belum; hanya `limit`).
-- [ ] Portal query event selalu memakai filter `isActive == true` (saat diperiksa Agen 3 belum; hanya `limit`).
-- [ ] Portal query public transactions memakai filter status `posted`/`void` (saat diperiksa Agen 3 belum; hanya `limit`).
-- [ ] Admin query membership memakai filter `mosqueId == masjid-pilot` (saat diperiksa Agen 3 belum; query seluruh koleksi).
-- [ ] Portal tidak pernah query `transactions` atau `pending_infaq`.
-- [ ] Portal menangani Firestore kosong/offline/rules belum deploy dengan data contoh.
-- [ ] Admin menulis `createdBy == uid` pada banner/event/petugas/transaksi.
-- [ ] Admin menulis `updatedBy == uid` pada config, dashboard summary, dan update transaksi (rules menerima ketiadaannya, tetapi akuntabilitas lebih baik bila selalu ada).
-- [ ] Admin menyetujui infaq dalam satu write batch: pending approved + transaksi `infaq_{pendingId}` + public transaction + dashboard summary + audit log.
-- [ ] Admin void dalam satu batch: transaksi asli void + public transaction void + dashboard summary + audit log.
-- [ ] Admin tidak menawarkan delete transaksi; hanya void beralasan.
-- [ ] Admin memvalidasi elemen `finance.bankAccounts`, `boardMembers`, `facilities`, dan nilai boolean `features` sebelum menulis.
+- [x] Portal query banner memakai `mosqueId ==` + `isActive == true` + orderBy sortOrder.
+- [x] Portal query event memakai `mosqueId ==` + `isActive == true` + orderBy startsAt.
+- [x] Portal query public transactions memakai `mosqueId ==` + status `posted` + orderBy date desc.
+- [x] Admin query membership memakai filter `mosqueId == masjid-pilot`.
+- [x] Portal tidak pernah query `transactions` atau `pending_infaq` (hanya membuat pending).
+- [x] Portal menangani Firestore kosong/offline/rules belum deploy dengan data contoh/cache per bagian.
+- [x] Admin menulis `createdBy == uid` pada banner/event/petugas/transaksi.
+- [x] Admin menulis `updatedBy == uid` pada config, dashboard summary (semua penulis), dan void transaksi.
+- [x] Admin menyetujui infaq dalam satu transaksi: pending approved + transaksi `infaq_{pendingId}` + public transaction + dashboard summary + audit log.
+- [x] Admin void dalam satu transaksi: transaksi asli void + public transaction void + dashboard summary + audit log.
+- [x] Admin tidak menawarkan delete transaksi; hanya void beralasan (maks 500).
+- [x] Admin memvalidasi elemen `finance.bankAccounts` (maks 5), `boardMembers` (maks 30), `facilities` (maks 50), dan flag `features` eksplisit sebelum menulis.
 - [ ] Upload bukti transfer tidak memakai URL publik permanen tanpa pertimbangan privasi.
 - [ ] Form pending infaq memiliki anti-spam di luar rules, misalnya Turnstile/App Check dan batas percobaan di UI.
 
 ## Uji operasional sebelum peluncuran
 
+- [ ] `node tests/rules.test.mjs` lulus di emulator lokal/CI sebelum deploy.
+- [ ] Deploy berurutan: indexes (tunggu Ready) → rules → admin/portal.
 - [ ] Rules dan indexes dideploy dari folder ini oleh koordinator.
+- [ ] Sesudah deploy rules, Simpan Video dan Simpan Pengaturan admin asli berhasil sekali (bukti rules live sama dengan lokal).
 - [ ] Seed contoh hanya dijalankan sebelum data asli masuk.
 - [ ] Bootstrap admin pertama dan admin cadangan selesai.
 - [ ] Email resmi masjid menjadi owner/backup owner project.

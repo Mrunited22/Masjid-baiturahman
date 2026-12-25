@@ -49,16 +49,21 @@ export interface MosqueConfig {
     qrisMerchantName: string;
   };
   features: Record<string, boolean>;
+  /** >=1: flag fitur eksplisit dari admin; kosong: config lama (lihat features.ts). */
+  featuresVersion?: number;
   tv: {
     runningText: string;
     posterDurationSeconds: number;
     showCashBalance: boolean;
     showQrPortal: boolean;
   };
+  /** preset: zamrud | navy-emas | teal | coklat-hangat | ungu-lembut (lihat theme.ts). */
   theme: { preset: string; defaultMode: string };
   boardMembers: { id: string; name: string; role: string }[];
   facilities: string[];
   content?: MosqueContent;
+  updatedAt?: unknown;
+  updatedBy?: string;
 }
 
 export interface DashboardSummary {
@@ -68,6 +73,12 @@ export interface DashboardSummary {
   monthIncome: number;
   monthExpense: number;
   pendingInfaqCount: number;
+  /** Bulan (YYYY-MM) milik monthIncome/monthExpense; kosong pada data lama. */
+  monthKey?: string;
+  openingBalances?: Record<FundId, number>;
+  version?: number;
+  updatedAt?: unknown;
+  updatedBy?: string;
 }
 
 export interface Banner {
@@ -129,5 +140,7 @@ export interface PortalData {
   transactions: PublicTransaction[];
   source: 'firestore' | 'fallback';
   notice: string;
+  /** Bagian yang gagal dimuat; sisanya tetap data asli/cache. */
+  failedSections?: string[];
   loadedAt: Date;
 }

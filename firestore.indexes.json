@@ -2,87 +2,38 @@
   "indexes": [
     {
       "collectionGroup": "banners",
+      "queryScope": "COLLECTION",
       "fields": [
-        {
-          "fieldPath": "isActive",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "sortOrder",
-          "order": "ASCENDING"
-        }
-      ],
-      "queryScope": "COLLECTION"
+        { "fieldPath": "mosqueId", "order": "ASCENDING" },
+        { "fieldPath": "isActive", "order": "ASCENDING" },
+        { "fieldPath": "sortOrder", "order": "ASCENDING" }
+      ]
     },
     {
       "collectionGroup": "events",
+      "queryScope": "COLLECTION",
       "fields": [
-        {
-          "fieldPath": "isActive",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "startsAt",
-          "order": "ASCENDING"
-        }
-      ],
-      "queryScope": "COLLECTION"
+        { "fieldPath": "mosqueId", "order": "ASCENDING" },
+        { "fieldPath": "isActive", "order": "ASCENDING" },
+        { "fieldPath": "startsAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "friday_officers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "mosqueId", "order": "ASCENDING" },
+        { "fieldPath": "date", "order": "ASCENDING" }
+      ]
     },
     {
       "collectionGroup": "public_transactions",
+      "queryScope": "COLLECTION",
       "fields": [
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "date",
-          "order": "DESCENDING"
-        }
-      ],
-      "queryScope": "COLLECTION"
-    },
-    {
-      "collectionGroup": "transactions",
-      "fields": [
-        {
-          "fieldPath": "fundId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "date",
-          "order": "DESCENDING"
-        }
-      ],
-      "queryScope": "COLLECTION"
-    },
-    {
-      "collectionGroup": "pending_infaq",
-      "fields": [
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "createdAt",
-          "order": "ASCENDING"
-        }
-      ],
-      "queryScope": "COLLECTION"
-    },
-    {
-      "collectionGroup": "memberships",
-      "fields": [
-        {
-          "fieldPath": "mosqueId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "role",
-          "order": "ASCENDING"
-        }
-      ],
-      "queryScope": "COLLECTION"
+        { "fieldPath": "mosqueId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "date", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

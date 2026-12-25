@@ -10,7 +10,8 @@ Paket: Spark
 ## Isi folder
 
 - `firestore.rules` — aturan akses dan validasi utama.
-- `firestore.indexes.json` — composite indexes untuk query portal/admin.
+- `firestore.indexes.json` — tepat 4 composite index untuk query portal: `banners (mosqueId, isActive, sortOrder)`, `events (mosqueId, isActive, startsAt)`, `friday_officers (mosqueId, date)`, `public_transactions (mosqueId, status, date desc)`. Query admin (orderBy satu field, where mosqueId) cukup single-field otomatis. Menghapus index lama yang sudah live tetap lewat Console atau deploy `--force`, bukan sekadar menghapus dari file ini.
+- `tests/` — diagnosis Simpan admin, audit payload, dan unit test rules emulator; lihat `tests/README.md` untuk kesimpulan dan urutan deploy indexes → rules → admin/portal.
 - `firebase.json` — hanya konfigurasi Firestore rules/indexes; tanpa Hosting, Functions, atau Storage.
 - `.firebaserc.example` — contoh alias project; salin menjadi `.firebaserc` hanya di lingkungan koordinator bila diperlukan.
 - `seed.example.json` — config, summary nol, banner/event/petugas contoh. Tidak ada transaksi contoh.
@@ -22,8 +23,11 @@ Paket: Spark
 ## Perintah lokal aman
 
 ```bash
-node validate-static.mjs
-node seed.mjs
+npm test                  # validate-static + payload-audit (tanpa emulator)
+node seed.mjs             # dry-run
+# Uji rules emulator (butuh Java + firebase-tools, lihat tests/README.md):
+npx firebase-tools emulators:exec --only firestore --project demo-masjid \
+  "node tests/rules.test.mjs"
 ```
 
 `node seed.mjs` hanya dry-run. Penulisan seed membutuhkan `--write`, konfirmasi project, paket `firebase-admin`, dan `GOOGLE_APPLICATION_CREDENTIALS` yang menunjuk file kredensial di luar repo. Jangan menjalankan seed setelah data asli masuk karena dokumen contoh pada path yang sama akan ditimpa.
@@ -50,9 +54,9 @@ Jamaah tidak dapat membaca pending infaq, transaksi asli, membership, profil use
 Role dibaca dari `memberships/{uid}_{mosqueId}` yang aktif:
 
 - `admin`: semua modul, finance config, membership, audit log.
-- `bendahara`: transaksi, pending infaq, dashboard summary; config hanya baca.
-- `humas`: profil/konten config, banner, event, petugas; finance config tidak dapat diubah.
-- `remaja`: hanya membuat dan mengubah draft banner/event milik sendiri dalam keadaan tidak aktif.
+- `bendahara`: transaksi, pending infaq, dashboard summary; config hanya baca. Menu Video/Foto & Tema/Jadwal/Poster/Layanan/Pengurus bukan untuk bendahara dan tulis config apa pun ditolak rules.
+- `humas`: profil/tema/TV/konten config (termasuk Video), banner, event, petugas; finance config, transaksi asli, pending infaq, dan summary tidak dapat diubah.
+- `remaja`: hanya membuat dan mengubah draft banner/event milik sendiri dalam keadaan tidak aktif; mengaktifkan/mengedit yang sudah tayang/menghapus hanya admin/humas. Jadwal shalat dan petugas Jumat bukan hak tulis remaja. Tidak ada antrean approval khusus: draft = `isActive: false`, persetujuan = admin/humas mengubahnya menjadi `true`.
 
 Membership lintas masjid tidak memberi akses ke masjid lain.
 
@@ -63,6 +67,7 @@ Membership lintas masjid tidak memberi akses ke masjid lain.
 - Nominal, pos dana, tanggal, tipe, sumber, dan reference tidak dapat diubah setelah dibuat.
 - Koreksi nominal dilakukan dengan void beralasan lalu transaksi baru.
 - Transaksi publik memakai exact-key validation sehingga `donorName`, `proofUrl`, `createdBy`, dan field sensitif lain ditolak.
+- `proofUrl` transaksi asli boleh data URI gambar base64 (jpeg/png/webp) maks 420000 char dari upload HP admin/bendahara, atau URL https maks 1000 char, atau kosong. `proofUrl` pending infaq jamaah tetap https maks 1000 char saja (anti spam kuota).
 - Persetujuan pending infaq wajib satu batch dengan transaksi deterministik `infaq_{pendingId}` yang amount, fund, source, dan reference-nya cocok.
 - Dashboard summary adalah cache; total harus sama dengan jumlah tiga saldo pos.
 
@@ -70,13 +75,15 @@ Membership lintas masjid tidak memberi akses ke masjid lain.
 
 Humas dapat mengubah profil dan konten config, tetapi rules membandingkan dokumen lama dan baru. Bila field `finance` berubah, hanya admin yang boleh menulis. Ini melindungi rekening, QRIS, dan saldo awal.
 
+`config.theme.preset` hanya pilihan jadi `zamrud`, `navy-emas`, `teal`, `coklat-hangat`, `ungu-lembut`, plus legacy `emerald-gold` agar config lama/seed tetap bisa disimpan; preset bebas dan field asing di `theme` ditolak. `defaultMode` tetap `light|dark|system`. Portal/TV memetakan legacy/tak dikenal ke `zamrud`.
+
 Rules tidak dapat memvalidasi semua elemen list seperti `bankAccounts`, `boardMembers`, `facilities`, dan daftar di `config.content` tanpa loop. Admin app wajib memvalidasi bentuk elemen tersebut sebelum menulis.
 
 `config.content` bersifat opsional agar config lama tetap valid. Isinya pengumuman, hadis harian, video YouTube, layanan jamaah, barang tertinggal, kebutuhan donasi barang, target renovasi, dan nomor ambulans. Rules membatasi key, panjang string utama, ukuran list (YouTube maksimal 20; layanan/barang/donasi maksimal 30), serta angka renovasi bilangan bulat 0–100 miliar. Admin memvalidasi URL http/https, `kind` YouTube hanya `full`/`shorts`, panjang field tiap item, dan nomor ambulans sebelum menyimpan.
 
 ### Audit log
 
-Kontrak awal belum mendefinisikan bentuk audit log. Paket ini mengunci bentuk berikut:
+Skema tunggal audit (yang ditulis dan ditampilkan admin):
 
 ```ts
 {
@@ -84,15 +91,32 @@ Kontrak awal belum mendefinisikan bentuk audit log. Paket ini mengunci bentuk be
   actorUid: string // wajib sama dengan UID penulis
   actorEmail?: string
   action: string
-  entityType: string
+  entity: string
   entityId: string
-  summary: string
-  metadata?: Record<string, unknown> // maksimal 20 key
-  createdAt: Timestamp
+  detail: string // maks 500
+  createdAt: Timestamp // wajib serverTimestamp()
 }
 ```
 
-Member dapat membuat log atas namanya sendiri. Hanya admin yang membaca. Update dan delete ditolak. Jangan menaruh password, token, nomor rekening penuh, atau isi bukti transfer ke `summary`/`metadata`.
+`entityType`/`summary`/`metadata` usulan lama tidak lagi diterima. Member
+dapat membuat log atas namanya sendiri. Hanya admin yang membaca. Update
+dan delete ditolak. Jangan menaruh password, token, nomor rekening penuh,
+atau isi bukti transfer ke `detail`.
+
+### Timestamp sistem dan field baru
+
+`createdAt` saat create, `updatedAt`, `reviewedAt`, audit `createdAt`, dan
+pending `createdAt` wajib `serverTimestamp()` (`== request.time`); semua
+penulis klien admin/portal sudah memakainya. `createdAt` lama pada update
+parsial/merge tetap diterima selama tidak berubah. Seed/bootstrap Admin
+SDK melewati rules.
+
+Field opsional baru yang diterima rules: `config.featuresVersion` (int),
+`dashboard_summary.monthKey` (`YYYY-MM`), `openingBalances` (map tiga pos),
+`version` (int), dan `transactions.publicDescription` (maks 500).
+`bankAccounts` maks 5 dan bentuk tiap elemen divalidasi per indeks tetap.
+Jadwal banner/event hanya Timestamp, null/kosong, `YYYY-MM-DD`, atau
+datetime ISO/`datetime-local`.
 
 ## Batas dan risiko yang masih terbuka
 
@@ -148,16 +172,27 @@ Project pilot saat ini dibuat dengan email pribadi sementara. Sebelum peluncuran
 
 Jangan menghapus owner lama sebelum owner baru terbukti dapat masuk dan mengelola project.
 
-## Ketidakcocokan kontrak/portal/admin yang perlu diperbaiki koordinator
+## Ketidakcocokan kontrak/portal/admin: status integrasi Agen D (2026-12-24)
 
-1. **Portal query belum aman untuk rules.** `portal/src/firebase.ts` saat diperiksa mengambil `banners`, `events`, dan `public_transactions` hanya dengan `limit`, tanpa `where`. Query anonim seperti itu akan ditolak karena dapat mencakup draft/status lain. Perbaiki menjadi banner/event `where('isActive','==',true)` dan public transactions `where('status','in',['posted','void'])` atau dua query status. Urutan dan limit sesudah filter.
-2. **Admin query membership belum difilter.** `admin/src/App.tsx` mengambil seluruh koleksi `memberships` lalu memfilter di client. Rules list admin hanya dapat membuktikan query yang difilter `where('mosqueId','==',MOSQUE_ID)`. Query tanpa filter akan ditolak.
-3. **Skema audit belum satu.** Kontrak tidak mendefinisikan `audit_logs`. Admin pilot menulis `entity` dan `detail`; rules menerima itu dan juga usulan `entityType`/`summary`. Koordinator sebaiknya mengunci satu skema agar laporan tidak bercabang.
-4. **Tanggal banner/event admin berupa string.** Admin menulis `startsAt`/`endsAt` dari input tanggal/datetime sebagai string, sedangkan seed memakai Timestamp/null. Rules menerima Timestamp, string ISO/tanggal, null, atau string kosong. Portal harus tetap menangani semuanya; koordinator sebaiknya memilih Timestamp sebagai format simpan resmi.
-5. **`updatedBy` belum konsisten.** Admin menulis `updatedBy` pada config, tetapi belum pada dashboard summary dan void transaksi. Rules menerima ketiadaannya, tetapi bila field ada nilainya wajib UID penulis. Untuk akuntabilitas, admin sebaiknya selalu menulisnya.
-6. **Pending review admin menulis `updatedAt`.** Rules sudah mengizinkannya. Kontrak pending sebaiknya ditambah field opsional `updatedAt`.
-7. **Persetujuan infaq wajib satu transaksi/batch.** Rules memakai `getAfter` untuk memastikan transaksi deterministik `infaq_{pendingId}` dibuat pada commit yang sama. Implementasi admin saat diperiksa sudah memakai `runTransaction`, jadi arahnya cocok.
-8. **`users/{uid}` hanya profil sendiri.** Bila admin app ingin daftar pengurus, gunakan query membership per masjid, bukan membuka seluruh `users`.
-9. **Seed contoh memakai aktor `seed-contoh`.** Admin SDK melewati rules. Dokumen contoh harus diganti/dibersihkan sebelum data asli, terutama banner/event/petugas contoh.
-10. **Timestamp client dibatasi.** Rules menolak `createdAt`/`updatedAt` lebih dari 30 hari sebelum waktu server atau lebih dari 10 menit di masa depan. Import historis melalui client akan ditolak; gunakan Admin SDK/koordinator untuk import lama.
-11. **Undefined Firestore.** Admin belum mengaktifkan `ignoreUndefinedProperties`. Payload transaksi/membership dengan field opsional `undefined` dapat gagal di SDK sebelum rules. Admin harus menghapus field undefined atau mengaktifkan opsi tersebut secara sadar.
+1. **Deploy berurutan.** Indexes dulu (tunggu Ready), lalu rules, lalu
+   admin/portal. Portal baru butuh composite index; admin baru menulis
+   `featuresVersion`/`monthKey`/`publicDescription` yang hanya diterima
+   rules baru. Detail di `tests/README.md`.
+2. **`updatedBy` summary — selesai.** Semua penulis summary admin (simpan
+   Pengaturan/saldo awal, catat/void transaksi, setujui/tolak infaq) menulis
+   `updatedBy` UID sendiri + `updatedAt: serverTimestamp()`, dan
+   `applySummaryDelta` membuang `updatedBy`/`updatedAt` penulis lama.
+3. **Batas admin vs rules — selesai.** Admin menyamakan: rekening maks 5,
+   nama masjid maks 120, pengurus maks 30, angka prayer/iqamah/quiet/poster
+   bilangan bulat, alasan void/tolak dan detail audit maks 500, plus batas
+   kota/provinsi/WhatsApp/Maps/QRIS/rekening/poster/agenda/petugas/kas/akun
+   dan batas infaq portal (nama 80, catatan 500, bukti https 1000).
+4. **URL gambar/maps hanya https atau data URI.** Link `http://` lama di
+   config live akan membuat simpan config ditolak sampai diganti.
+5. **App Check pending infaq belum ditegakkan.** Aktifkan
+   `request.app != null` di rules hanya sesudah portal mengirim token
+   App Check dan diuji di emulator; sebelumnya semua infaq jamaah akan
+   terblokir.
+6. **Persetujuan infaq wajib satu transaksi/batch.** Rules memakai
+   `getAfter` untuk memastikan transaksi deterministik `infaq_{pendingId}`
+   dibuat pada commit yang sama; implementasi admin sudah searah.

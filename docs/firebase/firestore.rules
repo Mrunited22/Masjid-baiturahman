@@ -98,29 +98,48 @@ service cloud.firestore {
     }
 
     function isDateString(value) {
+      // Tanggal kalender YYYY-MM-DD dengan bulan/hari masuk akal.
+      // (31 Februari masih lolos regex; admin memakai input type=date.)
       return value is string
-        && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+        && value.matches(
+          '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+        );
     }
 
-    function isRecentTimestamp(value) {
-      // Mengizinkan serverTimestamp dan jam perangkat yang sedikit berbeda,
-      // tetapi menolak tanggal masa depan jauh atau dokumen backdated lama.
-      return value is timestamp
-        && value <= request.time + duration.value(10, 'm')
-        && value >= request.time - duration.value(30, 'd');
+    function isMonthKey(value) {
+      return value is string
+        && value.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
     }
 
-    function isTimestampOrNull(value) {
-      return value == null || value is timestamp;
+    // Timestamp sistem (createdAt/updatedAt/reviewedAt) wajib serverTimestamp:
+    // semua penulis klien (admin + portal pending_infaq) sudah memakainya.
+    // Seed/bootstrap lewat Admin SDK/Console melewati rules, jadi tidak
+    // terpengaruh. Restore config admin juga menulis serverTimestamp baru.
+    // createdAt lama pada update parsial/merge TIDAK boleh dituntut baru:
+    // cukup timestamp masa lalu dan tidak berubah (unchanged di allow update),
+    // sedangkan allow create menuntut createdAt == request.time.
+    function isSystemTimestamp(value) {
+      return value is timestamp && value == request.time;
+    }
+
+    function isPastTimestamp(value) {
+      return value is timestamp && value <= request.time;
     }
 
     function isTimestampStringOrNull(value) {
-      // Admin pilot memakai input tanggal/datetime string; portal dapat
-      // membaca Timestamp maupun string ISO. Keduanya diterima, string
-      // kosong berarti tidak dibatasi.
+      // Jadwal banner/event: Timestamp (seed), null/kosong (tanpa batas),
+      // tanggal YYYY-MM-DD (input date admin), atau datetime ISO/datetime-local
+      // YYYY-MM-DDTHH:MM[:SS[.fff]][Z|±HH:MM]. String bebas ditolak.
       return value == null
         || value is timestamp
-        || isString(value, 40);
+        || (value is string
+          && value.size() <= 40
+          && value.matches(
+            '^$|^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'
+            + '(T([01][0-9]|2[0-3]):[0-5][0-9]'
+            + '(:[0-5][0-9](\\.[0-9]{1,9})?)?'
+            + '(Z|[+-]([01][0-9]|2[0-3]):?[0-5][0-9])?)?$'
+          ));
     }
 
     function validAmount(value, maxAmount) {
@@ -142,14 +161,13 @@ service cloud.firestore {
     }
 
     // ---------- Validasi config ----------
+    // Catatan expression limit (1000/request): hasAll sengaja tidak dipakai.
+    // Field wajib selalu diakses validasi; field hilang membuat evaluasi
+    // error dan write ditolak. hasOnly tetap menolak field asing.
 
     function validProfile(profile) {
       return profile is map
         && profile.keys().hasOnly([
-          'name', 'tagline', 'address', 'city', 'province', 'mapsUrl',
-          'logoUrl', 'photoUrl', 'whatsappHumas', 'history'
-        ])
-        && profile.keys().hasAll([
           'name', 'tagline', 'address', 'city', 'province', 'mapsUrl',
           'logoUrl', 'photoUrl', 'whatsappHumas', 'history'
         ])
@@ -170,9 +188,6 @@ service cloud.firestore {
         && location.keys().hasOnly([
           'latitude', 'longitude', 'timezone', 'prayerCityId'
         ])
-        && location.keys().hasAll([
-          'latitude', 'longitude', 'timezone', 'prayerCityId'
-        ])
         && location.latitude is number
         && location.latitude >= -90 && location.latitude <= 90
         && location.longitude is number
@@ -186,7 +201,6 @@ service cloud.firestore {
     function validMinuteMap(values, keys, minValue, maxValue) {
       return values is map
         && values.keys().hasOnly(keys)
-        && values.keys().hasAll(keys)
         && values.fajr is int
         && values.dhuhr is int
         && values.asr is int
@@ -205,19 +219,12 @@ service cloud.firestore {
           'calculationMethod', 'hijriAdjustmentDays', 'offsetsMinutes',
           'iqamahMinutes', 'quietScreenMinutes'
         ])
-        && prayer.keys().hasAll([
-          'calculationMethod', 'hijriAdjustmentDays', 'offsetsMinutes',
-          'iqamahMinutes', 'quietScreenMinutes'
-        ])
         && isNonEmptyString(prayer.calculationMethod, 64)
         && prayer.hijriAdjustmentDays is int
         && prayer.hijriAdjustmentDays >= -3
         && prayer.hijriAdjustmentDays <= 3
         && prayer.offsetsMinutes is map
         && prayer.offsetsMinutes.keys().hasOnly([
-          'imsak', 'fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'
-        ])
-        && prayer.offsetsMinutes.keys().hasAll([
           'imsak', 'fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'
         ])
         && prayer.offsetsMinutes.imsak is int
@@ -247,7 +254,6 @@ service cloud.firestore {
     function validFund(fund, expectedId) {
       return fund is map
         && fund.keys().hasOnly(['id', 'name', 'openingBalance'])
-        && fund.keys().hasAll(['id', 'name', 'openingBalance'])
         && fund.id == expectedId
         && isNonEmptyString(fund.name, 80)
         && fund.openingBalance is int
@@ -255,15 +261,25 @@ service cloud.firestore {
         && fund.openingBalance <= 100000000000;
     }
 
+    function validBankAccountAt(accounts, index) {
+      // Rules tidak punya loop: periksa indeks tetap 0..4 (maks 5 rekening).
+      // String boleh kosong karena admin dapat menyimpan baris yang belum
+      // diisi; bentuk dan panjangnya tetap dibatasi.
+      return accounts.size() <= index
+        || (accounts[index] is map
+          && accounts[index].keys().hasOnly([
+            'id', 'bank', 'accountNumber', 'accountName'
+          ])
+          && isNonEmptyString(accounts[index].id, 80)
+          && isString(accounts[index].bank, 80)
+          && isString(accounts[index].accountNumber, 40)
+          && isString(accounts[index].accountName, 120));
+    }
+
     function validFinance(finance) {
       // Rekening/QRIS hanya boleh diubah admin (ditegakkan pada allow update).
-      // Rules tidak dapat memvalidasi semua elemen list bankAccounts tanpa loop;
-      // admin app wajib memvalidasi bentuk tiap rekening sebelum menulis.
       return finance is map
         && finance.keys().hasOnly([
-          'funds', 'bankAccounts', 'qrisImageUrl', 'qrisMerchantName'
-        ])
-        && finance.keys().hasAll([
           'funds', 'bankAccounts', 'qrisImageUrl', 'qrisMerchantName'
         ])
         && finance.funds is list
@@ -273,6 +289,11 @@ service cloud.firestore {
         && validFund(finance.funds[2], 'sosial')
         && finance.bankAccounts is list
         && finance.bankAccounts.size() <= 5
+        && validBankAccountAt(finance.bankAccounts, 0)
+        && validBankAccountAt(finance.bankAccounts, 1)
+        && validBankAccountAt(finance.bankAccounts, 2)
+        && validBankAccountAt(finance.bankAccounts, 3)
+        && validBankAccountAt(finance.bankAccounts, 4)
         && isImageSourceOrEmpty(finance.qrisImageUrl, 220000)
         && isString(finance.qrisMerchantName, 160);
     }
@@ -295,7 +316,6 @@ service cloud.firestore {
         && (!('hadith' in content) || (
           content.hadith is map
           && content.hadith.keys().hasOnly(['arabic', 'text', 'source'])
-          && content.hadith.keys().hasAll(['arabic', 'text', 'source'])
           && isString(content.hadith.arabic, 1000)
           && isString(content.hadith.text, 1000)
           && isString(content.hadith.source, 160)
@@ -319,7 +339,6 @@ service cloud.firestore {
         && (!('renovation' in content) || (
           content.renovation is map
           && content.renovation.keys().hasOnly(['title', 'current', 'target'])
-          && content.renovation.keys().hasAll(['title', 'current', 'target'])
           && isString(content.renovation.title, 180)
           && content.renovation.current is int
           && content.renovation.current >= 0
@@ -330,68 +349,170 @@ service cloud.firestore {
         ));
     }
 
-    function validConfig(data, mosqueId) {
+    function validFeatures(features) {
+      return features is map
+        && features.keys().hasOnly([
+          'poster', 'cashReport', 'fridayOfficers', 'studySchedule',
+          'infaq', 'tvMode', 'youtube', 'dailyHadith', 'services',
+          'lostAndFound', 'feedback'
+        ])
+        && (!('poster' in features) || features.poster is bool)
+        && (!('cashReport' in features) || features.cashReport is bool)
+        && (!('fridayOfficers' in features)
+          || features.fridayOfficers is bool)
+        && (!('studySchedule' in features)
+          || features.studySchedule is bool)
+        && (!('infaq' in features) || features.infaq is bool)
+        && (!('tvMode' in features) || features.tvMode is bool)
+        && (!('youtube' in features) || features.youtube is bool)
+        && (!('dailyHadith' in features) || features.dailyHadith is bool)
+        && (!('services' in features) || features.services is bool)
+        && (!('lostAndFound' in features)
+          || features.lostAndFound is bool)
+        && (!('feedback' in features) || features.feedback is bool);
+    }
+
+    function validFeaturesVersion(data) {
+      // Opsional pada config lama; >=1 berarti flag features eksplisit.
+      return !('featuresVersion' in data)
+        || (data.featuresVersion is int
+          && data.featuresVersion >= 0
+          && data.featuresVersion <= 100);
+    }
+
+    function validTv(tv) {
+      return tv is map
+        && tv.keys().hasOnly([
+          'runningText', 'posterDurationSeconds',
+          'showCashBalance', 'showQrPortal'
+        ])
+        && isString(tv.runningText, 500)
+        && tv.posterDurationSeconds is int
+        && tv.posterDurationSeconds >= 3
+        && tv.posterDurationSeconds <= 60
+        && tv.showCashBalance is bool
+        && tv.showQrPortal is bool;
+    }
+
+    function validTheme(theme) {
+      // Preset hanya pilihan jadi dari admin (bukan warna bebas, agar
+      // kontras teks portal/TV tetap terbaca). 'emerald-gold' adalah
+      // preset lama config/seed sebelum pilihan tema ada; tetap diterima
+      // agar config lama bisa disimpan/dipulihkan tanpa migrasi paksa.
+      // Admin/portal memetakan 'emerald-gold' ke tampilan zamrud.
+      return theme is map
+        && theme.keys().hasOnly(['preset', 'defaultMode'])
+        && theme.preset in [
+          'zamrud', 'navy-emas', 'teal', 'coklat-hangat', 'ungu-lembut',
+          'emerald-gold'
+        ]
+        && theme.defaultMode in ['light', 'dark', 'system'];
+    }
+
+    function configKeysOnly(data) {
       return data.keys().hasOnly([
-          'mosqueId', 'isExampleData', 'profile', 'location', 'prayer',
-          'finance', 'features', 'tv', 'theme', 'boardMembers',
-          'facilities', 'content', 'updatedAt', 'updatedBy'
-        ])
-        && data.keys().hasAll([
-          'mosqueId', 'isExampleData', 'profile', 'location', 'prayer',
-          'finance', 'features', 'tv', 'theme', 'boardMembers', 'facilities'
-        ])
+        'mosqueId', 'isExampleData', 'profile', 'location', 'prayer',
+        'finance', 'features', 'featuresVersion', 'tv', 'theme',
+        'boardMembers', 'facilities', 'content', 'updatedAt', 'updatedBy'
+      ]);
+    }
+
+    // Create/restore dokumen baru tetap divalidasi penuh.
+    function validConfig(data, mosqueId) {
+      return configKeysOnly(data)
+        && validFeaturesVersion(data)
         && data.mosqueId == mosqueId
         && data.isExampleData is bool
         && validProfile(data.profile)
         && validLocation(data.location)
         && validPrayer(data.prayer)
         && validFinance(data.finance)
-        && data.features is map
-        && data.features.size() <= 30
-        && data.tv is map
-        && data.tv.keys().hasOnly([
-          'runningText', 'posterDurationSeconds',
-          'showCashBalance', 'showQrPortal'
-        ])
-        && data.tv.keys().hasAll([
-          'runningText', 'posterDurationSeconds',
-          'showCashBalance', 'showQrPortal'
-        ])
-        && isString(data.tv.runningText, 500)
-        && data.tv.posterDurationSeconds is int
-        && data.tv.posterDurationSeconds >= 3
-        && data.tv.posterDurationSeconds <= 60
-        && data.tv.showCashBalance is bool
-        && data.tv.showQrPortal is bool
-        && data.theme is map
-        && data.theme.keys().hasOnly(['preset', 'defaultMode'])
-        && data.theme.keys().hasAll(['preset', 'defaultMode'])
-        && isNonEmptyString(data.theme.preset, 64)
-        && data.theme.defaultMode in ['light', 'dark', 'system']
+        && validFeatures(data.features)
+        && validTv(data.tv)
+        && validTheme(data.theme)
         && data.boardMembers is list
         && data.boardMembers.size() <= 30
         && data.facilities is list
         && data.facilities.size() <= 50
         && (!('content' in data) || validPortalContent(data.content))
-        && (!('updatedAt' in data) || isRecentTimestamp(data.updatedAt))
+        && isSystemTimestamp(data.updatedAt)
         && optionalString(data, 'updatedBy', 128);
     }
 
+    // Update parsial hanya memvalidasi section tingkat atas yang berubah.
+    // Ini penting untuk Simpan Video: content kecil tidak lagi memaksa rules
+    // mengevaluasi ulang profile.photoUrl data URI ratusan ribu char, prayer,
+    // finance, dan seluruh config dalam transaksi yang sama dengan audit.
+    // Section yang tidak berubah tidak dapat disusupi nilai baru; section
+    // yang berubah tetap melewati validator penuhnya, field asing ditolak,
+    // finance tetap admin-only, dan metadata penulis wajib server/UID asli.
+    function validConfigUpdate(mosqueId) {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return configKeysOnly(request.resource.data)
+        && request.resource.data.mosqueId == mosqueId
+        && !affected.hasAny(['mosqueId'])
+        && isSystemTimestamp(request.resource.data.updatedAt)
+        && request.resource.data.updatedBy == request.auth.uid
+        && (!affected.hasAny(['isExampleData'])
+          || request.resource.data.isExampleData is bool)
+        && (!affected.hasAny(['profile'])
+          || validProfile(request.resource.data.profile))
+        && (!affected.hasAny(['location'])
+          || validLocation(request.resource.data.location))
+        && (!affected.hasAny(['prayer'])
+          || validPrayer(request.resource.data.prayer))
+        && (!affected.hasAny(['finance'])
+          || (isAdmin(mosqueId)
+            && validFinance(request.resource.data.finance)))
+        && (!affected.hasAny(['features'])
+          || validFeatures(request.resource.data.features))
+        && (!affected.hasAny(['featuresVersion'])
+          || validFeaturesVersion(request.resource.data))
+        && (!affected.hasAny(['tv'])
+          || validTv(request.resource.data.tv))
+        && (!affected.hasAny(['theme'])
+          || validTheme(request.resource.data.theme))
+        && (!affected.hasAny(['boardMembers'])
+          || (request.resource.data.boardMembers is list
+            && request.resource.data.boardMembers.size() <= 30))
+        && (!affected.hasAny(['facilities'])
+          || (request.resource.data.facilities is list
+            && request.resource.data.facilities.size() <= 50))
+        && (!affected.hasAny(['content'])
+          || validPortalContent(request.resource.data.content));
+    }
+
     function validDashboardSummary(data, mosqueId) {
+      // monthKey/openingBalances/version opsional agar summary lama tetap
+      // dapat ditulis ulang; admin baru selalu menulis ketiganya.
+      // monthKey = bulan milik monthIncome/monthExpense (YYYY-MM).
       return data.keys().hasOnly([
           'mosqueId', 'balances', 'totalBalance', 'monthIncome',
-          'monthExpense', 'pendingInfaqCount', 'updatedAt', 'updatedBy'
+          'monthExpense', 'pendingInfaqCount', 'monthKey',
+          'openingBalances', 'version', 'updatedAt', 'updatedBy'
         ])
-        && data.keys().hasAll([
-          'mosqueId', 'balances', 'totalBalance', 'monthIncome',
-          'monthExpense', 'pendingInfaqCount'
-        ])
+        && (!('monthKey' in data) || isMonthKey(data.monthKey))
+        && (!('version' in data)
+          || (data.version is int
+            && data.version >= 1 && data.version <= 100))
+        && (!('openingBalances' in data) || (
+          data.openingBalances is map
+          && data.openingBalances.keys().hasOnly([
+            'operasional', 'pembangunan', 'sosial'
+          ])
+          && data.openingBalances.operasional is int
+          && data.openingBalances.pembangunan is int
+          && data.openingBalances.sosial is int
+          && data.openingBalances.operasional >= 0
+          && data.openingBalances.operasional <= 100000000000
+          && data.openingBalances.pembangunan >= 0
+          && data.openingBalances.pembangunan <= 100000000000
+          && data.openingBalances.sosial >= 0
+          && data.openingBalances.sosial <= 100000000000
+        ))
         && data.mosqueId == mosqueId
         && data.balances is map
         && data.balances.keys().hasOnly([
-          'operasional', 'pembangunan', 'sosial'
-        ])
-        && data.balances.keys().hasAll([
           'operasional', 'pembangunan', 'sosial'
         ])
         && data.balances.operasional is int
@@ -415,7 +536,7 @@ service cloud.firestore {
         && data.pendingInfaqCount is int
         && data.pendingInfaqCount >= 0
         && data.pendingInfaqCount <= 100000
-        && (!('updatedAt' in data) || isRecentTimestamp(data.updatedAt))
+        && isSystemTimestamp(data.updatedAt)
         && optionalString(data, 'updatedBy', 128);
     }
 
@@ -423,11 +544,6 @@ service cloud.firestore {
 
     function validBanner(data, mosqueId) {
       return data.keys().hasOnly([
-          'mosqueId', 'title', 'subtitle', 'imageUrl', 'linkUrl',
-          'startsAt', 'endsAt', 'sortOrder', 'isActive',
-          'createdAt', 'updatedAt', 'createdBy'
-        ])
-        && data.keys().hasAll([
           'mosqueId', 'title', 'subtitle', 'imageUrl', 'linkUrl',
           'startsAt', 'endsAt', 'sortOrder', 'isActive',
           'createdAt', 'updatedAt', 'createdBy'
@@ -442,18 +558,13 @@ service cloud.firestore {
         && data.sortOrder is int
         && data.sortOrder >= -1000 && data.sortOrder <= 1000
         && data.isActive is bool
-        && isRecentTimestamp(data.createdAt)
-        && isRecentTimestamp(data.updatedAt)
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt)
         && isNonEmptyString(data.createdBy, 128);
     }
 
     function validEvent(data, mosqueId) {
       return data.keys().hasOnly([
-          'mosqueId', 'title', 'speaker', 'description', 'location',
-          'startsAt', 'endsAt', 'recurrence', 'category', 'isActive',
-          'createdAt', 'updatedAt', 'createdBy'
-        ])
-        && data.keys().hasAll([
           'mosqueId', 'title', 'speaker', 'description', 'location',
           'startsAt', 'endsAt', 'recurrence', 'category', 'isActive',
           'createdAt', 'updatedAt', 'createdBy'
@@ -469,17 +580,13 @@ service cloud.firestore {
         && data.recurrence in ['none', 'weekly', 'monthly']
         && data.category in ['kajian', 'agenda', 'ramadan', 'lainnya']
         && data.isActive is bool
-        && isRecentTimestamp(data.createdAt)
-        && isRecentTimestamp(data.updatedAt)
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt)
         && isNonEmptyString(data.createdBy, 128);
     }
 
     function validFridayOfficer(data, mosqueId) {
       return data.keys().hasOnly([
-          'mosqueId', 'date', 'khatib', 'imam', 'muadzin', 'bilal',
-          'notes', 'createdAt', 'updatedAt', 'createdBy'
-        ])
-        && data.keys().hasAll([
           'mosqueId', 'date', 'khatib', 'imam', 'muadzin', 'bilal',
           'notes', 'createdAt', 'updatedAt', 'createdBy'
         ])
@@ -490,8 +597,8 @@ service cloud.firestore {
         && isString(data.muadzin, 160)
         && isString(data.bilal, 160)
         && isString(data.notes, 1000)
-        && isRecentTimestamp(data.createdAt)
-        && isRecentTimestamp(data.updatedAt)
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt)
         && isNonEmptyString(data.createdBy, 128);
     }
 
@@ -500,14 +607,10 @@ service cloud.firestore {
     function validTransaction(data, mosqueId) {
       return data.keys().hasOnly([
           'mosqueId', 'type', 'fundId', 'amount', 'category',
-          'description', 'date', 'method', 'source', 'referenceId',
+          'description', 'publicDescription', 'date', 'method', 'source',
+          'referenceId',
           'donorName', 'proofUrl', 'status', 'voidReason',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-        ])
-        && data.keys().hasAll([
-          'mosqueId', 'type', 'fundId', 'amount', 'category',
-          'description', 'date', 'method', 'source', 'status',
-          'createdAt', 'updatedAt', 'createdBy'
         ])
         && data.mosqueId == mosqueId
         && data.type in ['income', 'expense']
@@ -515,6 +618,7 @@ service cloud.firestore {
         && validAmount(data.amount, 100000000000)
         && isNonEmptyString(data.category, 100)
         && isString(data.description, 1000)
+        && optionalString(data, 'publicDescription', 500)
         && isDateString(data.date)
         && data.method in ['cash', 'transfer', 'qris', 'other']
         && data.source in ['manual', 'infaq']
@@ -523,8 +627,8 @@ service cloud.firestore {
         && optionalProofImageOrEmpty(data, 'proofUrl')
         && data.status in ['posted', 'void']
         && optionalString(data, 'voidReason', 500)
-        && isRecentTimestamp(data.createdAt)
-        && isRecentTimestamp(data.updatedAt)
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt)
         && isNonEmptyString(data.createdBy, 128)
         && optionalString(data, 'updatedBy', 128);
     }
@@ -536,10 +640,6 @@ service cloud.firestore {
           'mosqueId', 'type', 'fundId', 'amount', 'category',
           'description', 'date', 'status', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasAll([
-          'mosqueId', 'type', 'fundId', 'amount', 'category',
-          'description', 'date', 'status', 'createdAt', 'updatedAt'
-        ])
         && data.mosqueId == mosqueId
         && data.type in ['income', 'expense']
         && validFundId(data.fundId)
@@ -548,16 +648,12 @@ service cloud.firestore {
         && isString(data.description, 500)
         && isDateString(data.date)
         && data.status in ['posted', 'void']
-        && isRecentTimestamp(data.createdAt)
-        && isRecentTimestamp(data.updatedAt);
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt);
     }
 
     function validPendingInfaqCreate(data, mosqueId) {
       return data.keys().hasOnly([
-          'mosqueId', 'donorName', 'amount', 'fundId', 'method',
-          'transferDate', 'proofUrl', 'note', 'status', 'createdAt'
-        ])
-        && data.keys().hasAll([
           'mosqueId', 'donorName', 'amount', 'fundId', 'method',
           'transferDate', 'proofUrl', 'note', 'status', 'createdAt'
         ])
@@ -570,7 +666,7 @@ service cloud.firestore {
         && isHttpsOrEmpty(data.proofUrl, 1000)
         && isString(data.note, 500)
         && data.status == 'pending'
-        && isRecentTimestamp(data.createdAt);
+        && isSystemTimestamp(data.createdAt);
     }
 
     function validPendingInfaqReview(data, mosqueId) {
@@ -582,8 +678,8 @@ service cloud.firestore {
         && data.mosqueId == mosqueId
         && data.status in ['approved', 'rejected']
         && data.reviewedBy == request.auth.uid
-        && isRecentTimestamp(data.reviewedAt)
-        && (!('updatedAt' in data) || isRecentTimestamp(data.updatedAt))
+        && isSystemTimestamp(data.reviewedAt)
+        && (!('updatedAt' in data) || isSystemTimestamp(data.updatedAt))
         && (data.status == 'approved'
           ? optionalString(data, 'rejectionReason', 500)
           : isNonEmptyString(data.rejectionReason, 500));
@@ -633,10 +729,6 @@ service cloud.firestore {
           'uid', 'mosqueId', 'email', 'displayName', 'role',
           'isActive', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasAll([
-          'uid', 'mosqueId', 'email', 'displayName', 'role',
-          'isActive', 'createdAt', 'updatedAt'
-        ])
         && membershipId == data.uid + '_' + data.mosqueId
         && isNonEmptyString(data.uid, 128)
         && isNonEmptyString(data.mosqueId, 128)
@@ -645,45 +737,39 @@ service cloud.firestore {
         && isString(data.displayName, 160)
         && data.role in ['admin', 'bendahara', 'humas', 'remaja']
         && data.isActive is bool
-        && isRecentTimestamp(data.createdAt)
-        && isRecentTimestamp(data.updatedAt);
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt);
     }
 
     function validUserProfile(data, uid) {
       return data.keys().hasOnly([
           'uid', 'email', 'displayName', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasAll(['uid', 'email', 'displayName'])
         && data.uid == uid
         && isNonEmptyString(data.email, 254)
         && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
         && isString(data.displayName, 160)
-        && (!('createdAt' in data) || isRecentTimestamp(data.createdAt))
-        && (!('updatedAt' in data) || isRecentTimestamp(data.updatedAt));
+        && (!('createdAt' in data) || isSystemTimestamp(data.createdAt))
+        && (!('updatedAt' in data) || isSystemTimestamp(data.updatedAt));
     }
 
     function validAuditLog(data, mosqueId) {
-      // Menerima skema usulan entityType/summary dan skema admin pilot
-      // entity/detail. Koordinator sebaiknya menyatukan ke satu skema.
+      // Skema tunggal audit: entity/detail (yang ditulis & ditampilkan admin).
+      // entityType/summary/metadata usulan lama tidak lagi diterima.
+      // Jangan taruh password, token, nomor rekening penuh, atau isi bukti
+      // transfer ke detail.
       return data.keys().hasOnly([
-          'mosqueId', 'actorUid', 'actorEmail', 'action', 'entityType',
-          'entity', 'entityId', 'summary', 'detail', 'metadata', 'createdAt'
-        ])
-        && data.keys().hasAll([
-          'mosqueId', 'actorUid', 'action', 'entityId', 'createdAt'
+          'mosqueId', 'actorUid', 'actorEmail', 'action',
+          'entity', 'entityId', 'detail', 'createdAt'
         ])
         && data.mosqueId == mosqueId
         && data.actorUid == request.auth.uid
         && optionalString(data, 'actorEmail', 254)
         && isNonEmptyString(data.action, 80)
-        && (('entityType' in data && isNonEmptyString(data.entityType, 80))
-          || ('entity' in data && isNonEmptyString(data.entity, 80)))
+        && isNonEmptyString(data.entity, 80)
         && isNonEmptyString(data.entityId, 200)
-        && (('summary' in data && isString(data.summary, 500))
-          || ('detail' in data && isString(data.detail, 500)))
-        && (!('metadata' in data)
-          || (data.metadata is map && data.metadata.size() <= 20))
-        && isRecentTimestamp(data.createdAt);
+        && isString(data.detail, 500)
+        && isSystemTimestamp(data.createdAt);
     }
 
     // ---------- Membership dan profil user ----------
@@ -703,7 +789,8 @@ service cloud.firestore {
       // Bootstrap membership pertama tidak melalui client rules:
       // gunakan Firebase Console/Admin SDK sesuai BOOTSTRAP-ADMIN.md.
       allow create: if isAdmin(request.resource.data.mosqueId)
-        && validMembership(request.resource.data, membershipId);
+        && validMembership(request.resource.data, membershipId)
+        && request.resource.data.createdAt == request.time;
 
       allow update: if isAdmin(resource.data.mosqueId)
         && validMembership(request.resource.data, membershipId)
@@ -744,11 +831,7 @@ service cloud.firestore {
         // Humas boleh mengubah profil/konten, tetapi perubahan finance
         // (rekening, QRIS, saldo awal) hanya admin.
         allow update: if isContentManager(mosqueId)
-          && validConfig(request.resource.data, mosqueId)
-          && (!('updatedBy' in request.resource.data)
-            || request.resource.data.updatedBy == request.auth.uid)
-          && unchanged(['mosqueId'])
-          && (unchanged(['finance']) || isAdmin(mosqueId));
+          && validConfigUpdate(mosqueId);
 
         allow delete: if false;
       }
@@ -770,6 +853,12 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
+      // Draft remaja (banner + event): remaja hanya membuat/mengedit
+      // dokumen miliknya sendiri dalam keadaan isActive == false.
+      // Mengaktifkan (atau mengedit/menonaktifkan yang sudah tayang dan
+      // menghapus) hanya admin/humas. Tidak ada antrean approval/backend
+      // khusus: draft = isActive false, persetujuan = admin/humas
+      // mengubahnya menjadi true.
       match /banners/{bannerId} {
         allow get: if resource.data.mosqueId == mosqueId
           && (resource.data.isActive == true || isMember(mosqueId));
@@ -777,6 +866,7 @@ service cloud.firestore {
           && (resource.data.isActive == true || isMember(mosqueId));
 
         allow create: if validBanner(request.resource.data, mosqueId)
+          && request.resource.data.createdAt == request.time
           && request.resource.data.createdBy == request.auth.uid
           && (isContentManager(mosqueId)
             || (roleIn(mosqueId, ['remaja'])
@@ -800,6 +890,7 @@ service cloud.firestore {
           && (resource.data.isActive == true || isMember(mosqueId));
 
         allow create: if validEvent(request.resource.data, mosqueId)
+          && request.resource.data.createdAt == request.time
           && request.resource.data.createdBy == request.auth.uid
           && (isContentManager(mosqueId)
             || (roleIn(mosqueId, ['remaja'])
@@ -821,6 +912,7 @@ service cloud.firestore {
 
         allow create: if isContentManager(mosqueId)
           && validFridayOfficer(request.resource.data, mosqueId)
+          && request.resource.data.createdAt == request.time
           && request.resource.data.createdBy == request.auth.uid;
 
         allow update: if isContentManager(mosqueId)
@@ -835,7 +927,8 @@ service cloud.firestore {
           && resource.data.status in ['posted', 'void'];
 
         allow create: if isFinance(mosqueId)
-          && validPublicTransaction(request.resource.data, mosqueId);
+          && validPublicTransaction(request.resource.data, mosqueId)
+          && request.resource.data.createdAt == request.time;
 
         // Nominal/pos/tanggal tidak diubah diam-diam. Koreksi nominal harus
         // melalui void transaksi lama + transaksi baru.
@@ -856,6 +949,7 @@ service cloud.firestore {
 
         allow create: if isFinance(mosqueId)
           && validTransaction(request.resource.data, mosqueId)
+          && request.resource.data.createdAt == request.time
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.status == 'posted'
           && !('voidReason' in request.resource.data)
@@ -877,7 +971,8 @@ service cloud.firestore {
             (resource.data.status == 'posted'
               && request.resource.data.status == 'posted'
               && changedOnly([
-                'category', 'description', 'method', 'donorName',
+                'category', 'description', 'publicDescription', 'method',
+                'donorName',
                 'proofUrl', 'updatedAt', 'updatedBy'
               ]))
             || (resource.data.status == 'posted'
@@ -893,6 +988,11 @@ service cloud.firestore {
 
       match /pending_infaq/{pendingId} {
         // Jamaah anonim hanya membuat; tidak membaca antrean orang lain.
+        // App Check BELUM ditegakkan: portal belum memasang App Check, jadi
+        // menambah `request.app != null` sekarang akan memblokir semua infaq
+        // jamaah. Sesudah portal mengirim token App Check (dan enforcement
+        // diuji di emulator), tambahkan `&& request.app != null` di sini.
+        // Rules saja tidak memberi rate limit/CAPTCHA; lihat README.
         allow create: if validPendingInfaqCreate(
           request.resource.data, mosqueId
         );
