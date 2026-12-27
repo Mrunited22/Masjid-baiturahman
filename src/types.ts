@@ -131,6 +131,23 @@ export interface PublicTransaction {
   status: 'posted' | 'void';
 }
 
+/**
+ * Foto Galeri Kegiatan (mosques/{mosqueId}/gallery). thumbUrl kecil untuk
+ * grid, photoUrl besar untuk lightbox/TV. createdBy tidak dibaca portal.
+ */
+export interface GalleryItem {
+  id: string;
+  mosqueId: string;
+  title: string;
+  /** YYYY-MM-DD */
+  date: string;
+  thumbUrl: string;
+  photoUrl: string;
+  isActive: boolean;
+  showOnTv: boolean;
+  status: 'approved' | 'draft';
+}
+
 export interface PortalData {
   config: MosqueConfig;
   summary: DashboardSummary;
@@ -138,6 +155,8 @@ export interface PortalData {
   events: MosqueEvent[];
   fridayOfficers: FridayOfficer[];
   transactions: PublicTransaction[];
+  /** Foto galeri approved+aktif terurut terbaru (maks 30); kosong = disembunyikan. */
+  gallery: GalleryItem[];
   source: 'firestore' | 'fallback';
   notice: string;
   /** Bagian yang gagal dimuat; sisanya tetap data asli/cache. */

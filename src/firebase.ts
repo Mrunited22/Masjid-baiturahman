@@ -6,11 +6,12 @@ import {
 import { loadPortalCache, savePortalCache } from './cache';
 import { fallbackData } from './fallback';
 import { resolveFeatures } from './features';
+import { GALLERY_LIMIT, selectGallery } from './gallery';
 import { dateKeyInTz } from './prayer';
 import { resolveThemePreset } from './theme';
 import type {
-  Banner, DashboardSummary, FridayOfficer, FundId, MosqueConfig, MosqueContent,
-  MosqueEvent, PortalData, PublicTransaction,
+  Banner, DashboardSummary, FridayOfficer, FundId, GalleryItem, MosqueConfig,
+  MosqueContent, MosqueEvent, PortalData, PublicTransaction,
 } from './types';
 import { safeHttpsUrl, safeImageUrl, safeServiceUrl } from './urls';
 import { parseYoutubeUrl } from './youtube';
@@ -315,7 +316,7 @@ export async function loadPortalData(): Promise<PortalData> {
   }
 
   const todayKey = dateKeyInTz(new Date(), config.location.timezone);
-  const [bannersResult, eventsResult, officersResult, trxResult] = await Promise.allSettled([
+  const [bannersResult, eventsResult, officersResult, trxResult, galleryResult] = await Promise.allSettled([
     getDocs(query(
       collection(firestore, ...base, 'banners'),
       where('mosqueId', '==', MOSQUE_ID),
@@ -343,6 +344,17 @@ export async function loadPortalData(): Promise<PortalData> {
       where('status', '==', 'posted'),
       orderBy('date', 'desc'),
       limit(50),
+    )),
+    // Galeri Kegiatan: hanya approved + aktif, terbaru dulu, maks 30.
+    // Butuh indeks komposit gallery(mosqueId, status, isActive, date desc);
+    // sebelum indeks siap query gagal dan galeri disembunyikan diam-diam.
+    getDocs(query(
+      collection(firestore, ...base, 'gallery'),
+      where('mosqueId', '==', MOSQUE_ID),
+      where('status', '==', 'approved'),
+      where('isActive', '==', true),
+      orderBy('date', 'desc'),
+      limit(GALLERY_LIMIT),
     )),
   ]);
 
@@ -452,7 +464,30 @@ export async function loadPortalData(): Promise<PortalData> {
     transactions = cached?.transactions ?? [];
   }
 
-  const remoteCount = [bannersResult, eventsResult, officersResult, trxResult]
+  let gallery: GalleryItem[];
+  if (galleryResult.status === 'fulfilled') {
+    // Whitelist field publik saja: createdBy tidak pernah dibaca/dicache.
+    gallery = selectGallery(galleryResult.value.docs.map((d) => {
+      const v = d.data();
+      return {
+        id: d.id,
+        mosqueId: str(v.mosqueId, MOSQUE_ID),
+        title: str(v.title),
+        date: str(v.date),
+        thumbUrl: safeImageUrl(v.thumbUrl),
+        photoUrl: safeImageUrl(v.photoUrl),
+        isActive: v.isActive === true,
+        showOnTv: v.showOnTv === true,
+        status: v.status === 'approved' ? 'approved' as const : 'draft' as const,
+      };
+    }).filter((item) => item.mosqueId === MOSQUE_ID));
+  } else {
+    // Galeri kosong/gagal muat disembunyikan total: jangan masuk
+    // failedSections agar tidak ada kotak kosong/peringatan mengganggu.
+    gallery = cached?.gallery ?? [];
+  }
+
+  const remoteCount = [bannersResult, eventsResult, officersResult, trxResult, galleryResult]
     .reduce((sum, result) => sum + (result.status === 'fulfilled' ? result.value.size : 0), 0);
   const hasRemote = configExists || summaryExists || remoteCount > 0;
 
@@ -470,6 +505,7 @@ export async function loadPortalData(): Promise<PortalData> {
     events,
     fridayOfficers,
     transactions,
+    gallery,
     source: 'firestore',
     notice: failedSections.length > 0
       ? `Sebagian belum termuat: ${failedSections.join(', ')}.`

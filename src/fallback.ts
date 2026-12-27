@@ -181,6 +181,8 @@ export function fallbackData(notice = 'Data contoh.'): PortalData {
         date: `${month}-15`, status: 'posted',
       },
     ],
+    // Tanpa foto contoh: bagian galeri disembunyikan sampai admin mengisi.
+    gallery: [],
     source: 'fallback',
     notice,
     loadedAt: new Date(),

@@ -5,7 +5,7 @@ import {
 import {
   Building2, CalendarClock, CalendarDays, ChevronDown, ChevronLeft,
   ChevronRight, CloudSun, Copy, Download, HandHeart, HeartHandshake, Home,
-  LayoutGrid, MapPin, Megaphone, MessageCircle, Moon, MoonStar, Package,
+  Images, LayoutGrid, MapPin, Megaphone, MessageCircle, Moon, MoonStar, Package,
   Play, SquarePlay, Sun, Sunset, Tv, Type, UserRound, Users, Wallet, X,
 } from 'lucide-react';
 
@@ -16,6 +16,7 @@ import {
 import { buildIcs, expandOccurrences } from './events';
 import { fallbackData } from './fallback';
 import { featureOn } from './features';
+import { homeGallery, selectGallery, tvGallery } from './gallery';
 import {
   BOTTOM_TABS, bottomTabForView, resolveView, type BottomTab, type View,
 } from './navigation';
@@ -26,7 +27,7 @@ import {
 } from './prayer';
 import { youtubeId } from './youtube';
 import type {
-  FundId, MosqueContent, MosqueEvent, PortalData, PublicTransaction,
+  FundId, GalleryItem, MosqueContent, MosqueEvent, PortalData, PublicTransaction,
 } from './types';
 
 type VideoItem = NonNullable<MosqueContent['youtubeVideos']>[number];
@@ -210,6 +211,7 @@ export default function App() {
     cashReport: featureOn(data.config, 'cashReport'),
     infaq: featureOn(data.config, 'infaq'),
     youtube: featureOn(data.config, 'youtube'),
+    gallery: selectGallery(data.gallery ?? []).length > 0,
   });
   const activeTab = bottomTabForView(activeView);
 
@@ -244,13 +246,14 @@ export default function App() {
             {activeView === 'layanan' && (
               <ServicesPage data={data} go={go} onTv={enterTv} />
             )}
-            {(activeView === 'kas' || activeView === 'infaq' || activeView === 'video') && (
+            {(activeView === 'kas' || activeView === 'infaq' || activeView === 'video' || activeView === 'galeri') && (
               <button type="button" className="back-btn" onClick={() => go('layanan')}>
                 <ChevronLeft size={17} aria-hidden="true" /> Layanan
               </button>
             )}
             {activeView === 'kas' && <CashPage data={data} notify={notify} />}
             {activeView === 'video' && <VideoPage data={data} />}
+            {activeView === 'galeri' && <GalleryPage data={data} />}
             {activeView === 'infaq' && <InfaqPage data={data} notify={notify} />}
             {activeView === 'profil' && (
               <ProfilePage
@@ -704,6 +707,7 @@ function HomePage({
     ['Infaq', HandHeart, 'infaq', showInfaq],
     ['Kas', Wallet, 'kas', showCash],
     ['Agenda', CalendarDays, 'jadwal', showStudy],
+    ['Galeri', Images, 'galeri', selectGallery(data.gallery ?? []).length > 0],
     ['Profil', UserRound, 'profil', true],
   ] as const).filter(([, , , visible]) => visible);
 
@@ -768,6 +772,8 @@ function HomePage({
         </section>
       )}
 
+      <GallerySection data={data} go={go} />
+
       {videos.length > 0 && (
         <section className="card" aria-label="Video kajian">
           <div className="card-head">
@@ -794,6 +800,82 @@ function HomePage({
         </section>
       )}
     </>
+  );
+}
+
+/**
+ * Galeri Kegiatan: grid thumb (lazy), ketuk membuka lightbox foto besar
+ * + judul + tanggal (tutup lewat tombol, latar, atau Escape via Modal).
+ * Jamaah tidak bisa upload; tidak ada form di sini.
+ */
+function GalleryGrid({ items }: { items: GalleryItem[] }) {
+  const [selected, setSelected] = useState<GalleryItem | null>(null);
+  return (
+    <>
+      <div className="gallery-grid">
+        {items.map((item) => (
+          <button
+            key={item.id} type="button" className="gallery-item"
+            onClick={() => setSelected(item)}
+            aria-label={item.title || 'Foto kegiatan'}
+          >
+            <img
+              src={item.thumbUrl || item.photoUrl} alt={item.title}
+              loading="lazy" className="gallery-thumb"
+            />
+            {(item.title || item.date) && (
+              <span className="gallery-caption">
+                {item.title && <strong>{item.title}</strong>}
+                {item.date && <small>{formatShortDate(item.date)}</small>}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      {selected && (
+        <Modal title={selected.title || 'Galeri Kegiatan'} onClose={() => setSelected(null)}>
+          <img
+            src={selected.photoUrl || selected.thumbUrl} alt={selected.title}
+            loading="lazy" className="gallery-lightbox-img"
+          />
+          {selected.date && (
+            <p className="muted modal-copy">{formatShortDate(selected.date, true)}</p>
+          )}
+          <button type="button" className="btn-primary" onClick={() => setSelected(null)}>
+            Tutup
+          </button>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/** Bagian Beranda: maks 6 foto terbaru; kosong = tidak tampil sama sekali. */
+function GallerySection({ data, go }: { data: PortalData; go: Go }) {
+  const items = homeGallery(data.gallery ?? []);
+  if (items.length === 0) return null;
+  return (
+    <section className="card" aria-label="Galeri Kegiatan">
+      <div className="card-head">
+        <div className="card-title">Galeri Kegiatan</div>
+        <button type="button" className="card-link" onClick={() => go('galeri')}>
+          Lihat Semua
+        </button>
+      </div>
+      <GalleryGrid items={items} />
+    </section>
+  );
+}
+
+/** Halaman galeri penuh: semua foto publik (maks 30 dari query). */
+function GalleryPage({ data }: { data: PortalData }) {
+  const items = selectGallery(data.gallery ?? []);
+  if (items.length === 0) return null;
+  return (
+    <section className="card" aria-label="Galeri Kegiatan">
+      <div className="card-head"><div className="card-title">Galeri Kegiatan</div></div>
+      <GalleryGrid items={items} />
+    </section>
   );
 }
 
@@ -1277,6 +1359,11 @@ function ServicesPage({
         {
           label: 'Agenda', sub: 'Jadwal kajian dan kegiatan', Icon: CalendarDays,
           visible: featureOn(data.config, 'studySchedule'), action: () => go('jadwal'),
+        },
+        {
+          label: 'Galeri Kegiatan', sub: 'Foto kegiatan masjid', Icon: Images,
+          visible: selectGallery(data.gallery ?? []).length > 0,
+          action: () => go('galeri'),
         },
       ],
     },
@@ -1905,19 +1992,28 @@ function TvScreen({ data, onExit }: { data: PortalData; onExit: () => void }) {
   const { times, next: nextEffective } = usePrayerSchedule(data, now);
   const phase = currentPrayerPhase(times, data.config.prayer.quietScreenMinutes, now);
   const banners = featureOn(data.config, 'poster') ? data.banners.slice(0, 5) : [];
+  // Foto galeri approved+aktif+showOnTv ikut rotasi sesudah poster;
+  // tanpa foto TV, slides = poster saja (perilaku persis seperti semula).
+  const tvPhotos = tvGallery(data.gallery ?? []);
+  const slides = [
+    ...banners.map((banner) => ({ kind: 'poster' as const, banner })),
+    ...tvPhotos.map((item) => ({ kind: 'galeri' as const, item })),
+  ];
   const [bannerIndex, setBannerIndex] = useState(0);
   const [qrUrl, setQrUrl] = useState('');
   const [shift, setShift] = useState(0);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
   useEffect(() => {
-    if (banners.length < 2) return;
+    if (slides.length < 2) return;
     const id = window.setInterval(
-      () => setBannerIndex((i) => (i + 1) % banners.length),
+      () => setBannerIndex((i) => (i + 1) % slides.length),
       Math.max(4, data.config.tv.posterDurationSeconds) * 1000,
     );
     return () => window.clearInterval(id);
-  }, [banners.length, data.config.tv.posterDurationSeconds]);
+    // slides dibangun ulang tiap render; panjangnya yang menentukan rotasi.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slides.length, data.config.tv.posterDurationSeconds]);
 
   useEffect(() => {
     const portalUrl = `${window.location.origin}${window.location.pathname}`;
@@ -1989,7 +2085,9 @@ function TvScreen({ data, onExit }: { data: PortalData; onExit: () => void }) {
     );
   }
 
-  const banner = banners.length ? banners[Math.min(bannerIndex, banners.length - 1)] : null;
+  const slide = slides.length ? slides[Math.min(bannerIndex, slides.length - 1)] : null;
+  const banner = slide?.kind === 'poster' ? slide.banner : null;
+  const tvPhoto = slide?.kind === 'galeri' ? slide.item : null;
   // Prioritas running text: pengumuman dulu, lalu teks TV; yang sama tampil sekali.
   const tickerText = [...new Set(
     [data.config.content?.announcement, data.config.tv.runningText]
@@ -2021,15 +2119,18 @@ function TvScreen({ data, onExit }: { data: PortalData; onExit: () => void }) {
       </header>
 
       <div className="tv-main">
-        <section className="tv-slide" aria-label="Poster">
-          {banners.length > 1 && (
+        <section className="tv-slide" aria-label={tvPhotos.length ? 'Poster dan galeri' : 'Poster'}>
+          {slides.length > 1 && (
             <div className="tv-pbars" aria-hidden="true">
-              {banners.map((item, i) => (
-                <span key={item.id} className="tv-pbar">
+              {slides.map((item, i) => (
+                <span
+                  key={item.kind === 'poster' ? `poster-${item.banner.id}` : `galeri-${item.item.id}`}
+                  className="tv-pbar"
+                >
                   {i < bannerIndex && <span className="tv-pbar-fill done" />}
                   {i === bannerIndex && (
                     <span
-                      key={`${bannerIndex}-${item.id}`}
+                      key={`${bannerIndex}-${item.kind === 'poster' ? item.banner.id : item.item.id}`}
                       className="tv-pbar-fill running"
                       style={{ animationDuration: `${slideSeconds}s` }}
                     />
@@ -2038,7 +2139,12 @@ function TvScreen({ data, onExit }: { data: PortalData; onExit: () => void }) {
               ))}
             </div>
           )}
-          {banner?.imageUrl ? (
+          {tvPhoto ? (
+            <img
+              src={tvPhoto.photoUrl || tvPhoto.thumbUrl} alt={tvPhoto.title}
+              className="tv-slide-img"
+            />
+          ) : banner?.imageUrl ? (
             <img src={banner.imageUrl} alt={banner.title} className="tv-slide-img" />
           ) : (
             <div className="tv-poster-fallback">
@@ -2051,6 +2157,12 @@ function TvScreen({ data, onExit }: { data: PortalData; onExit: () => void }) {
             <div className="tv-slide-caption">
               <strong>{banner.title}</strong>
               {banner.subtitle && <span>{banner.subtitle}</span>}
+            </div>
+          )}
+          {tvPhoto && (tvPhoto.title || tvPhoto.date) && (
+            <div className="tv-slide-caption">
+              <strong>{tvPhoto.title || 'Galeri Kegiatan'}</strong>
+              {tvPhoto.date && <span>{formatShortDate(tvPhoto.date)}</span>}
             </div>
           )}
         </section>

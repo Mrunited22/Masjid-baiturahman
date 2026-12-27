@@ -30,7 +30,18 @@ function isDataUri(value: unknown): value is string {
  */
 function cacheCopy(data: PortalData): PortalData {
   const copy = JSON.parse(JSON.stringify(data)) as PortalData;
+  if (!Array.isArray(copy.gallery)) copy.gallery = [];
   const size = () => JSON.stringify(copy).length;
+  if (size() <= MAX_CACHE_CHARS) return copy;
+  // Foto besar galeri paling berat: buang dulu, thumb tetap untuk grid
+  // (lightbox jatuh ke thumb). Lalu thumb galeri, baru poster dst.
+  copy.gallery = copy.gallery.map((item) => (
+    isDataUri(item.photoUrl) ? { ...item, photoUrl: '' } : item
+  ));
+  if (size() <= MAX_CACHE_CHARS) return copy;
+  copy.gallery = copy.gallery.map((item) => (
+    isDataUri(item.thumbUrl) ? { ...item, thumbUrl: '' } : item
+  ));
   if (size() <= MAX_CACHE_CHARS) return copy;
   copy.banners = copy.banners.map((banner) => (
     isDataUri(banner.imageUrl) ? { ...banner, imageUrl: '' } : banner
@@ -74,6 +85,8 @@ export function loadPortalCache(): PortalData | null {
       const date = new Date(value as string);
       return Number.isNaN(date.getTime()) ? null : date;
     };
+    // Cache lama sebelum galeri ada: anggap kosong, jangan buang seluruh cache.
+    if (!Array.isArray(parsed.gallery)) parsed.gallery = [];
     parsed.loadedAt = revive(parsed.loadedAt) ?? new Date();
     parsed.banners = parsed.banners.map((banner) => ({
       ...banner,

@@ -7,10 +7,11 @@ import { nextPosterIndex, shouldAutoSlide } from './carousel.ts';
 import { buildIcs, expandOccurrences } from './events.ts';
 import { fallbackData } from './fallback.ts';
 import { resolveFeatures } from './features.ts';
+import { homeGallery, selectGallery, tvGallery } from './gallery.ts';
 import { BOTTOM_TABS, bottomTabForView, resolveView } from './navigation.ts';
 import { resolveThemePreset, THEME_PRESETS } from './theme.ts';
 import { dateKeyInTz, formatHijri, prayerTimesFor } from './prayer.ts';
-import type { MosqueEvent } from './types.ts';
+import type { GalleryItem, MosqueEvent } from './types.ts';
 import { safeHttpsUrl, safeImageUrl } from './urls.ts';
 import { parseYoutubeUrl, youtubeId } from './youtube.ts';
 
@@ -149,9 +150,10 @@ eq(
 eq('kas menyorot layanan', bottomTabForView('kas'), 'layanan');
 eq('infaq menyorot layanan', bottomTabForView('infaq'), 'layanan');
 eq('video menyorot layanan', bottomTabForView('video'), 'layanan');
+eq('galeri menyorot layanan', bottomTabForView('galeri'), 'layanan');
 eq('jadwal menyorot jadwal', bottomTabForView('jadwal'), 'jadwal');
 eq('profil menyorot profil', bottomTabForView('profil'), 'profil');
-const allOn = { cashReport: true, infaq: true, youtube: true };
+const allOn = { cashReport: true, infaq: true, youtube: true, gallery: true };
 eq('kas tampil saat fitur hidup', resolveView('kas', allOn), 'kas');
 eq(
   'kas jatuh ke layanan saat fitur mati',
@@ -163,7 +165,13 @@ eq(
   resolveView('video', { ...allOn, youtube: false }),
   'layanan',
 );
-eq('jadwal selalu tampil', resolveView('jadwal', { cashReport: false, infaq: false, youtube: false }), 'jadwal');
+eq('jadwal selalu tampil', resolveView('jadwal', { cashReport: false, infaq: false, youtube: false, gallery: false }), 'jadwal');
+eq('galeri tampil saat ada foto', resolveView('galeri', allOn), 'galeri');
+eq(
+  'galeri jatuh ke layanan saat kosong',
+  resolveView('galeri', { ...allOn, gallery: false }),
+  'layanan',
+);
 
 // --- Poster: putaran, satu poster diam, jeda/reduced-motion ---
 eq('poster maju', nextPosterIndex(0, 3, 1), 1);
@@ -174,5 +182,50 @@ eq('auto-slide hidup', shouldAutoSlide(3, false, false), true);
 eq('auto-slide mati saat satu poster', shouldAutoSlide(1, false, false), false);
 eq('auto-slide mati saat jeda', shouldAutoSlide(3, true, false), false);
 eq('auto-slide mati saat reduced-motion', shouldAutoSlide(3, false, true), false);
+
+// --- Galeri Kegiatan: approved+aktif saja, urut, batas 6/30, pilihan TV ---
+const foto = (patch: Partial<GalleryItem>): GalleryItem => ({
+  id: 'foto-1', mosqueId: 'masjid-pilot', title: 'Kegiatan', date: '2026-12-01',
+  thumbUrl: 'data:image/jpeg;base64,AAAA', photoUrl: 'data:image/jpeg;base64,BBBB',
+  isActive: true, showOnTv: false, status: 'approved', ...patch,
+});
+const campuran = [
+  foto({ id: 'lama', date: '2026-11-01' }),
+  foto({ id: 'draft', date: '2026-12-20', status: 'draft', showOnTv: true }),
+  foto({ id: 'nonaktif', date: '2026-12-19', isActive: false, showOnTv: true }),
+  foto({ id: 'baru', date: '2026-12-18', showOnTv: true }),
+  foto({ id: 'tengah', date: '2026-12-10' }),
+  foto({ id: 'tanpa-foto', date: '2026-12-21', thumbUrl: '', photoUrl: '' }),
+  foto({ id: 'tanggal-rusak', date: '18-12-2026' }),
+];
+eq(
+  'galeri hanya approved+aktif urut terbaru',
+  selectGallery(campuran).map((item) => item.id).join(','),
+  'baru,tengah,lama',
+);
+eq('galeri kosong tetap kosong', selectGallery([]).length, 0);
+eq('draft saja = kosong (disembunyikan)', selectGallery([foto({ status: 'draft' })]).length, 0);
+const banyak = Array.from({ length: 40 }, (_, i) => foto({
+  id: `foto-${String(i).padStart(2, '0')}`,
+  date: `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`,
+  showOnTv: i % 2 === 0,
+}));
+eq('galeri penuh maks 30', selectGallery(banyak).length, 30);
+eq('galeri beranda maks 6', homeGallery(banyak).length, 6);
+eq(
+  'galeri beranda = 6 terbaru dari galeri penuh',
+  homeGallery(banyak).map((item) => item.id).join(','),
+  selectGallery(banyak).slice(0, 6).map((item) => item.id).join(','),
+);
+eq(
+  'tv hanya approved+aktif+showOnTv',
+  tvGallery(campuran).map((item) => item.id).join(','),
+  'baru',
+);
+check(
+  'tv semua showOnTv dan approved+aktif',
+  tvGallery(banyak).every((item) => item.showOnTv && item.isActive && item.status === 'approved'),
+);
+eq('fallback galeri kosong', fallbackData().gallery.length, 0);
 
 console.log(`OK ${passed} pemeriksaan lolos.`);

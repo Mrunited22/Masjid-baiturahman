@@ -722,6 +722,163 @@ service cloud.firestore {
         ).data.status == 'posted';
     }
 
+    // ---------- Validasi Paket 1: surat, inventaris, galeri ----------
+    // Koleksi baru hanya admin+humas (isContentManager), kecuali galeri
+    // approved+aktif yang publik dan draft galeri milik remaja sendiri.
+    // Bendahara tidak punya akses koleksi baru ini (selain baca galeri
+    // publik seperti jamaah). updatedBy opsional pada koleksi (pola
+    // transactions), tetapi bila ditulis wajib UID penulis; pada dokumen
+    // meta surat updatedBy wajib. Audit memakai skema entity/detail yang
+    // sama (entity: letters/letter_templates/inventory/gallery).
+
+    function isDataImage(value, maxLength) {
+      // Khusus Paket 1: gambar hanya data URI hasil kompres admin,
+      // bukan URL https bebas (beda dari poster/config lama).
+      return isString(value, maxLength)
+        && value.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    function isDataImageOrEmpty(value, maxLength) {
+      return value == '' || isDataImage(value, maxLength);
+    }
+
+    function validLetter(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'number', 'seq', 'year', 'templateId', 'kind',
+          'title', 'subject', 'recipient', 'date', 'body',
+          'signerName', 'signerRole',
+          'createdBy', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.mosqueId == mosqueId
+        && isNonEmptyString(data.number, 60)
+        && data.seq is int && data.seq >= 1 && data.seq <= 999999
+        && data.year is int && data.year >= 1900 && data.year <= 2200
+        && isString(data.templateId, 80)
+        && isString(data.kind, 40)
+        && isNonEmptyString(data.title, 160)
+        && isString(data.subject, 200)
+        && isString(data.recipient, 160)
+        && isDateString(data.date)
+        && isString(data.body, 20000)
+        && isString(data.signerName, 120)
+        && isString(data.signerRole, 80)
+        && isNonEmptyString(data.createdBy, 128)
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt)
+        && optionalString(data, 'updatedBy', 128);
+    }
+
+    function validLetterTemplate(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'name', 'subject', 'body', 'builtinKey',
+          'createdBy', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.mosqueId == mosqueId
+        && isNonEmptyString(data.name, 120)
+        && isString(data.subject, 200)
+        && isString(data.body, 20000)
+        && isString(data.builtinKey, 40)
+        && isNonEmptyString(data.createdBy, 128)
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt)
+        && optionalString(data, 'updatedBy', 128);
+    }
+
+    function validLetterSettings(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'chairName', 'secretaryName', 'numberFormat',
+          'updatedAt', 'updatedBy'
+        ])
+        && data.mosqueId == mosqueId
+        && isString(data.chairName, 120)
+        && isString(data.secretaryName, 120)
+        && isString(data.numberFormat, 80)
+        && isSystemTimestamp(data.updatedAt)
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function validLetterCounter(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'year', 'lastSeq', 'updatedAt', 'updatedBy'
+        ])
+        && data.mosqueId == mosqueId
+        && data.year is int && data.year >= 1900 && data.year <= 2200
+        && data.lastSeq is int
+        && data.lastSeq >= 0 && data.lastSeq <= 999999
+        && isSystemTimestamp(data.updatedAt)
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function validLoanAt(loans, index) {
+      // Rules tidak punya loop (pola validBankAccountAt): hanya 10 elemen
+      // pertama yang diperiksa bentuknya agar jauh dari expression limit.
+      // Admin wajib memvalidasi seluruh loans (maks 100) sebelum menulis;
+      // rules juga tidak bisa menjumlah loans untuk mencocokkan borrowedQty.
+      return loans.size() <= index
+        || (loans[index] is map
+          && loans[index].keys().hasOnly([
+            'borrower', 'qty', 'date', 'returnedDate'
+          ])
+          && isNonEmptyString(loans[index].borrower, 120)
+          && loans[index].qty is int
+          && loans[index].qty >= 1 && loans[index].qty <= 1000000
+          && isDateString(loans[index].date)
+          && (loans[index].returnedDate == ''
+            || isDateString(loans[index].returnedDate)));
+    }
+
+    function validInventory(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'name', 'qty', 'condition', 'location', 'photoUrl',
+          'note', 'borrowedQty', 'loans',
+          'createdBy', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.mosqueId == mosqueId
+        && isNonEmptyString(data.name, 160)
+        && data.qty is int && data.qty >= 0 && data.qty <= 1000000
+        && data.condition in ['baik', 'servis', 'rusak']
+        && isString(data.location, 160)
+        && isDataImageOrEmpty(data.photoUrl, 200000)
+        && isString(data.note, 500)
+        && data.borrowedQty is int
+        && data.borrowedQty >= 0 && data.borrowedQty <= data.qty
+        && data.loans is list && data.loans.size() <= 100
+        && validLoanAt(data.loans, 0)
+        && validLoanAt(data.loans, 1)
+        && validLoanAt(data.loans, 2)
+        && validLoanAt(data.loans, 3)
+        && validLoanAt(data.loans, 4)
+        && validLoanAt(data.loans, 5)
+        && validLoanAt(data.loans, 6)
+        && validLoanAt(data.loans, 7)
+        && validLoanAt(data.loans, 8)
+        && validLoanAt(data.loans, 9)
+        && isNonEmptyString(data.createdBy, 128)
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt)
+        && optionalString(data, 'updatedBy', 128);
+    }
+
+    function validGallery(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'title', 'date', 'thumbUrl', 'photoUrl',
+          'isActive', 'showOnTv', 'status',
+          'createdBy', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.mosqueId == mosqueId
+        && isNonEmptyString(data.title, 160)
+        && isDateString(data.date)
+        && isDataImage(data.thumbUrl, 60000)
+        && isDataImage(data.photoUrl, 500000)
+        && data.isActive is bool
+        && data.showOnTv is bool
+        && data.status in ['approved', 'draft']
+        && isNonEmptyString(data.createdBy, 128)
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt)
+        && optionalString(data, 'updatedBy', 128);
+    }
+
     // ---------- Validasi membership, user, audit ----------
 
     function validMembership(data, membershipId) {
@@ -844,6 +1001,45 @@ service cloud.firestore {
           && validDashboardSummary(request.resource.data, mosqueId)
           && (!('updatedBy' in request.resource.data)
             || request.resource.data.updatedBy == request.auth.uid);
+
+        allow delete: if false;
+      }
+
+      // Pengaturan + penomoran surat (Paket 1): hanya admin/humas,
+      // tidak publik. Pola meta/config & dashboard_summary di atas
+      // tidak diubah; dokumen meta lain tetap ditolak catch-all bawah.
+      match /meta/letter_settings {
+        allow get: if isContentManager(mosqueId);
+        allow list: if false;
+
+        allow create, update: if isContentManager(mosqueId)
+          && validLetterSettings(request.resource.data, mosqueId);
+
+        allow delete: if false;
+      }
+
+      match /meta/letter_counter {
+        allow get: if isContentManager(mosqueId);
+        allow list: if false;
+
+        // Buat awal boleh lastSeq 0 (belum ada surat) atau langsung 1
+        // dalam transaksi surat pertama.
+        allow create: if isContentManager(mosqueId)
+          && validLetterCounter(request.resource.data, mosqueId)
+          && request.resource.data.lastSeq <= 1;
+
+        // Counter hanya naik satu-satu pada tahun yang sama, atau reset
+        // ke 1 pada tahun yang lebih baru. Turun/lompat/mundur tahun
+        // ditolak rules; koreksi manual hanya lewat Console/Admin SDK.
+        allow update: if isContentManager(mosqueId)
+          && validLetterCounter(request.resource.data, mosqueId)
+          && unchanged(['mosqueId'])
+          && (
+            (request.resource.data.year == resource.data.year
+              && request.resource.data.lastSeq == resource.data.lastSeq + 1)
+            || (request.resource.data.year > resource.data.year
+              && request.resource.data.lastSeq == 1)
+          );
 
         allow delete: if false;
       }
@@ -1018,6 +1214,114 @@ service cloud.firestore {
           && validAuditLog(request.resource.data, mosqueId);
 
         allow update, delete: if false;
+      }
+
+      // ---------- Paket 1: surat, template, inventaris, galeri ----------
+
+      // Surat keluar: internal pengurus, tidak pernah publik.
+      match /letters/{letterId} {
+        allow get, list: if resource.data.mosqueId == mosqueId
+          && isContentManager(mosqueId);
+
+        allow create: if isContentManager(mosqueId)
+          && validLetter(request.resource.data, mosqueId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.createdBy == request.auth.uid
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid);
+
+        allow update: if isContentManager(mosqueId)
+          && validLetter(request.resource.data, mosqueId)
+          && unchanged(['mosqueId', 'createdAt', 'createdBy'])
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid);
+
+        allow delete: if isContentManager(mosqueId);
+      }
+
+      match /letter_templates/{templateId} {
+        allow get, list: if resource.data.mosqueId == mosqueId
+          && isContentManager(mosqueId);
+
+        allow create: if isContentManager(mosqueId)
+          && validLetterTemplate(request.resource.data, mosqueId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.createdBy == request.auth.uid
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid);
+
+        allow update: if isContentManager(mosqueId)
+          && validLetterTemplate(request.resource.data, mosqueId)
+          && unchanged(['mosqueId', 'createdAt', 'createdBy'])
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid);
+
+        allow delete: if isContentManager(mosqueId);
+      }
+
+      // Inventaris + peminjaman: internal admin/humas saja.
+      match /inventory/{itemId} {
+        allow get, list: if resource.data.mosqueId == mosqueId
+          && isContentManager(mosqueId);
+
+        allow create: if isContentManager(mosqueId)
+          && validInventory(request.resource.data, mosqueId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.createdBy == request.auth.uid
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid);
+
+        allow update: if isContentManager(mosqueId)
+          && validInventory(request.resource.data, mosqueId)
+          && unchanged(['mosqueId', 'createdAt', 'createdBy'])
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid);
+
+        allow delete: if isContentManager(mosqueId);
+      }
+
+      // Galeri: publik hanya approved + isActive. Remaja hanya draft
+      // miliknya sendiri (buat/baca/ubah/hapus), tidak bisa approve,
+      // mengaktifkan, atau menayangkan ke TV; admin/humas yang approve.
+      match /gallery/{photoId} {
+        allow get, list: if resource.data.mosqueId == mosqueId
+          && (
+            (resource.data.status == 'approved'
+              && resource.data.isActive == true)
+            || isContentManager(mosqueId)
+            || (roleIn(mosqueId, ['remaja'])
+              && resource.data.createdBy == request.auth.uid
+              && resource.data.status == 'draft')
+          );
+
+        allow create: if validGallery(request.resource.data, mosqueId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.createdBy == request.auth.uid
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid)
+          && (isContentManager(mosqueId)
+            || (roleIn(mosqueId, ['remaja'])
+              && request.resource.data.status == 'draft'
+              && request.resource.data.isActive == false
+              && request.resource.data.showOnTv == false));
+
+        allow update: if validGallery(request.resource.data, mosqueId)
+          && unchanged(['mosqueId', 'createdAt', 'createdBy'])
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid)
+          && (isContentManager(mosqueId)
+            || (roleIn(mosqueId, ['remaja'])
+              && resource.data.createdBy == request.auth.uid
+              && resource.data.status == 'draft'
+              && resource.data.isActive == false
+              && request.resource.data.status == 'draft'
+              && request.resource.data.isActive == false
+              && request.resource.data.showOnTv == false));
+
+        allow delete: if isContentManager(mosqueId)
+          || (roleIn(mosqueId, ['remaja'])
+            && resource.data.createdBy == request.auth.uid
+            && resource.data.status == 'draft');
       }
 
       // Semua subkoleksi lain di bawah masjid ditolak.
