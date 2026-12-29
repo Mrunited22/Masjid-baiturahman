@@ -743,6 +743,19 @@ function HomePage({
 
       {(showInfaq || showCash) && (
         <section className="infaq-card" aria-label="Infaq">
+          <svg className="infaq-card-ornament" viewBox="0 0 180 140" aria-hidden="true" focusable="false">
+            <defs>
+              <pattern id="infaq-geo" width="18" height="18" patternUnits="userSpaceOnUse">
+                <path d="M9 1 L17 9 L9 17 L1 9 Z" fill="none" stroke="currentColor" strokeWidth="0.7" />
+                <circle cx="9" cy="9" r="1.6" fill="none" stroke="currentColor" strokeWidth="0.7" />
+              </pattern>
+            </defs>
+            <rect x="58" y="0" width="122" height="140" fill="url(#infaq-geo)" />
+            <path d="M96 140 V74 C96 52 108 44 122 30 C136 44 148 52 148 74 V140" fill="none" stroke="currentColor" strokeWidth="2" />
+            <path d="M104 140 V76 C104 58 113 50 122 40 C131 50 140 58 140 76 V140" fill="none" stroke="currentColor" strokeWidth="1.2" />
+            <path d="M122 30 V18 M116 22 h12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            <circle cx="122" cy="14" r="3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          </svg>
           <span className="infaq-card-icon"><HandHeart size={24} aria-hidden="true" /></span>
           <span className="infaq-card-copy">
             <span className="infaq-card-title">Infaq</span>
@@ -756,6 +769,7 @@ function HomePage({
           {showInfaq && (
             <button type="button" className="infaq-card-btn" onClick={() => go('infaq')}>
               Infaq Sekarang
+              <ChevronRight size={15} aria-hidden="true" />
             </button>
           )}
         </section>

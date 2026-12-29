@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Bookmark, ChevronLeft, Library, MoonStar, Play, Search } from 'lucide-react';
+import { BookOpen, Bookmark, ChevronLeft, ChevronRight, Library, MoonStar, Play, Search } from 'lucide-react';
 
 /* Paket 2: Qur'an offline, Perpustakaan, Barzanji, Doa & Dzikir, Notifikasi.
    Teks Qur'an diambil saat runtime dari AlQuran Cloud (Arab Utsmani sumber
@@ -241,16 +241,25 @@ export function LibraryPage({ links, goBarzanji, goDoa }: {
     <section className="card" aria-label="Perpustakaan">
       <div className="card-head"><div className="card-title"><Library size={17} /> Perpustakaan</div></div>
       <button type="button" className="menu-item" onClick={goBarzanji}>
-        <span className="menu-label"><BookOpen size={18} /> Maulid Barzanji</span>
-        <small className="muted">Arab per bab · tersimpan offline</small>
+        <span className="menu-label">
+          <span className="layanan-icon"><BookOpen size={19} aria-hidden="true" /></span>
+          <span className="layanan-copy"><span>Maulid Barzanji</span><small>Arab per bab · tersimpan offline</small></span>
+        </span>
+        <ChevronRight size={18} aria-hidden="true" />
       </button>
       <button type="button" className="menu-item" onClick={goDoa}>
-        <span className="menu-label"><MoonStar size={18} /> Doa &amp; Dzikir</span>
-        <small className="muted">Pagi, petang, harian, tasbih</small>
+        <span className="menu-label">
+          <span className="layanan-icon"><MoonStar size={19} aria-hidden="true" /></span>
+          <span className="layanan-copy"><span>Doa &amp; Dzikir</span><small>Pagi, petang, harian, tasbih</small></span>
+        </span>
+        <ChevronRight size={18} aria-hidden="true" />
       </button>
       <a className="menu-item" href="https://archive.org/stream/KajianKitabArbainNawawi/TerjemahHaditsArbainAn-nawawiyah_djvu.txt" target="_blank" rel="noreferrer">
-        <span className="menu-label"><BookOpen size={18} /> Arba'in Nawawi</span>
-        <small className="muted">42 hadis, terjemahan Indonesia (e-book nonkomersial, atribusi di dalam teks) · online</small>
+        <span className="menu-label">
+          <span className="layanan-icon"><BookOpen size={19} aria-hidden="true" /></span>
+          <span className="layanan-copy"><span>Arba'in Nawawi</span><small>42 hadis, terjemahan Indonesia (e-book nonkomersial, atribusi di dalam teks) · online</small></span>
+        </span>
+        <ChevronRight size={18} aria-hidden="true" />
       </a>
       {categories.map((cat) => (
         <div key={cat}>
@@ -258,16 +267,22 @@ export function LibraryPage({ links, goBarzanji, goDoa }: {
           {PANDUAN.filter((p) => p.category === cat).map((p) => (
             <div key={p.title}>
               <button type="button" className="menu-item" onClick={() => setOpenTitle(openTitle === p.title ? '' : p.title)}>
-                <span className="menu-label">{p.title}</span>
-                <small className="muted">Offline</small>
+                <span className="menu-label">
+                  <span className="layanan-icon"><BookOpen size={19} aria-hidden="true" /></span>
+                  <span className="layanan-copy"><span>{p.title}</span><small>Offline</small></span>
+                </span>
+                <ChevronRight size={18} aria-hidden="true" />
               </button>
               {openTitle === p.title && p.body.map((line, i) => <p key={i} className="lib-body">{line}</p>)}
             </div>
           ))}
           {links.filter((l) => (l.category || 'Lainnya') === cat).map((l) => (
             <a key={l.id} className="menu-item" href={l.url} target="_blank" rel="noreferrer">
-              <span className="menu-label">{l.title}</span>
-              <small className="muted">{l.note || 'Tautan dari pengurus'} · online</small>
+              <span className="menu-label">
+                <span className="layanan-icon"><BookOpen size={19} aria-hidden="true" /></span>
+                <span className="layanan-copy"><span>{l.title}</span><small>{l.note || 'Tautan dari pengurus'} · online</small></span>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
             </a>
           ))}
         </div>
