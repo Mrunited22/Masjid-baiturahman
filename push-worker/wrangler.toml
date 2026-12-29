@@ -1,0 +1,13 @@
+name = "masjid-push"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Rahasia TIDAK ditulis di sini. Pasang lewat:
+#   npx wrangler secret put VAPID_PRIVATE_KEY
+#   npx wrangler secret put SEND_SECRET
+# Variabel publik:
+[vars]
+VAPID_PUBLIC_KEY = "BGh15xic7A8mgxOrbsZbOyyTk97DqRwzbTFnyPOT_5f6jDDB4baddGKB6SWvCHJatwbApv__VQxIDlqa9fvnvYQ"
+VAPID_SUBJECT = "mailto:admin@masjid.local"
+ALLOWED_ORIGIN = "https://admin-baiturrahman.pages.dev"

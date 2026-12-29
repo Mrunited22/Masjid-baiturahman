@@ -1216,7 +1216,43 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // ---------- Paket 1: surat, template, inventaris, galeri ----------
+      // ---------- Paket 2: perpustakaan + notifikasi push ----------
+
+    function validLibraryItem(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'title', 'category', 'url', 'note', 'isActive',
+          'createdBy', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.mosqueId == mosqueId
+        && isNonEmptyString(data.title, 160)
+        && isString(data.category, 40)
+        && isString(data.url, 1000)
+        && data.url.matches('https://.+')
+        && isString(data.note, 300)
+        && data.isActive is bool
+        && isNonEmptyString(data.createdBy, 128)
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt)
+        && optionalString(data, 'updatedBy', 128);
+    }
+
+    // Subscription push jamaah: endpoint + kunci enkripsi HP. Jamaah anonim
+    // hanya boleh menulis dokumennya (ID = hash endpoint dari portal);
+    // membaca/menghapus hanya admin/humas agar endpoint tidak bocor publik.
+    function validPushSubscription(data, mosqueId) {
+      return data.keys().hasOnly([
+          'mosqueId', 'endpoint', 'p256dh', 'auth', 'createdAt', 'updatedAt'
+        ])
+        && data.mosqueId == mosqueId
+        && isString(data.endpoint, 1000)
+        && data.endpoint.matches('https://.+')
+        && isNonEmptyString(data.p256dh, 200)
+        && isNonEmptyString(data.auth, 100)
+        && isPastTimestamp(data.createdAt)
+        && isSystemTimestamp(data.updatedAt);
+    }
+
+    // ---------- Paket 1: surat, template, inventaris, galeri ----------
 
       // Surat keluar: internal pengurus, tidak pernah publik.
       match /letters/{letterId} {
@@ -1322,6 +1358,34 @@ service cloud.firestore {
           || (roleIn(mosqueId, ['remaja'])
             && resource.data.createdBy == request.auth.uid
             && resource.data.status == 'draft');
+      }
+
+      // Perpustakaan: publik hanya tautan aktif; tulis admin/humas.
+      match /library_items/{itemId} {
+        allow get, list: if resource.data.mosqueId == mosqueId
+          && (resource.data.isActive == true || isContentManager(mosqueId));
+        allow create: if isContentManager(mosqueId)
+          && validLibraryItem(request.resource.data, mosqueId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.createdBy == request.auth.uid
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid);
+        allow update: if isContentManager(mosqueId)
+          && validLibraryItem(request.resource.data, mosqueId)
+          && unchanged(['mosqueId', 'createdAt', 'createdBy'])
+          && (!('updatedBy' in request.resource.data)
+            || request.resource.data.updatedBy == request.auth.uid);
+        allow delete: if isContentManager(mosqueId);
+      }
+
+      // Penerima notifikasi: jamaah anonim daftar/perbarui miliknya saja
+      // (tulis tanpa baca); daftar penerima hanya admin/humas.
+      match /push_subscriptions/{subId} {
+        allow get, list: if resource.data.mosqueId == mosqueId
+          && isContentManager(mosqueId);
+        allow create, update: if validPushSubscription(request.resource.data, mosqueId)
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isContentManager(mosqueId);
       }
 
       // Semua subkoleksi lain di bawah masjid ditolak.

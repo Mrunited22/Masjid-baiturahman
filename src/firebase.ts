@@ -9,6 +9,7 @@ import { resolveFeatures } from './features';
 import { GALLERY_LIMIT, selectGallery } from './gallery';
 import { dateKeyInTz } from './prayer';
 import { resolveThemePreset } from './theme';
+import type { LibraryLink } from './library';
 import type {
   Banner, DashboardSummary, FridayOfficer, FundId, GalleryItem, MosqueConfig,
   MosqueContent, MosqueEvent, PortalData, PublicTransaction,
@@ -563,4 +564,42 @@ export async function submitInfaq(input: InfaqSubmission): Promise<string> {
     createdAt: serverTimestamp(),
   });
   return ref.id;
+}
+
+/** Tautan perpustakaan tambahan dari humas (library_items aktif saja). */
+export async function loadLibraryLinks(): Promise<LibraryLink[]> {
+  const db = firestoreDb();
+  if (!db) return [];
+  try {
+    const snap = await getDocs(query(
+      collection(db, `mosques/${MOSQUE_ID}/library_items`),
+      where('mosqueId', '==', MOSQUE_ID), where('isActive', '==', true), limit(50),
+    ));
+    return snap.docs.map((d) => {
+      const v = d.data() as Record<string, unknown>;
+      return {
+        id: d.id, title: str(v.title), category: str(v.category, 'Lainnya'),
+        url: safeHttpsUrl(str(v.url)), note: str(v.note),
+      };
+    }).filter((l) => l.title && l.url);
+  } catch { return []; }
+}
+
+/** Simpan subscription push jamaah. ID dokumen = hash endpoint agar tidak dobel. */
+export async function savePushSubscription(sub: PushSubscriptionJSON): Promise<void> {
+  const db = firestoreDb();
+  if (!db || !sub.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) {
+    throw new Error('Notifikasi belum bisa didaftarkan.');
+  }
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint));
+  const id = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+  const { setDoc } = await import('firebase/firestore');
+  await setDoc(doc(db, `mosques/${MOSQUE_ID}/push_subscriptions`, id), {
+    mosqueId: MOSQUE_ID,
+    endpoint: sub.endpoint,
+    p256dh: sub.keys.p256dh,
+    auth: sub.keys.auth,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
 }

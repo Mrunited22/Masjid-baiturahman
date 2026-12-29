@@ -1949,3 +1949,25 @@ html[data-theme="dark"] .back-btn { color: var(--primary-bright); }
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
+
+/* Paket 2: bacaan */
+.arab-inline { font-family: var(--arab); direction: rtl; }
+.search-row { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; margin: 10px 0; background: var(--surface); }
+.search-row input { border: 0; outline: 0; flex: 1; background: transparent; color: var(--text); font: inherit; }
+.surah-list { display: flex; flex-direction: column; }
+.surah-item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); padding: 11px 2px; color: var(--text); cursor: pointer; font: inherit; }
+.surah-num { width: 34px; height: 34px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-weight: 800; flex: none; }
+.surah-copy { flex: 1; display: flex; flex-direction: column; }
+.surah-copy small { color: var(--muted); }
+.surah-arab { font-size: 20px; }
+.ayah { border-bottom: 1px solid var(--border); padding: 14px 0; }
+.ayah-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.ayah-num { font-weight: 800; color: var(--primary); }
+.ayah-arab { text-align: right; margin: 4px 0 8px; }
+.ayah-terjemah { margin: 0; line-height: 1.6; }
+.font-row { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+.btn-chip { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 5px 12px; cursor: pointer; font: inherit; font-size: 13px; display: inline-flex; gap: 5px; align-items: center; }
+.lib-body { line-height: 1.65; margin: 8px 2px; }
+.tasbih { width: 100%; border: 0; border-radius: 20px; padding: 28px 12px; margin: 10px 0; background: var(--primary); color: #fff; cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: center; font: inherit; }
+.tasbih strong { font-size: 44px; line-height: 1; }
+a.menu-item { text-decoration: none; color: inherit; }

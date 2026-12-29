@@ -1,0 +1,1 @@
+{"dependencies":{"@block65/webcrypto-web-push":"^1.0.0"},"devDependencies":{"wrangler":"^4.0.0"},"name":"masjid-push-worker","private":true,"scripts":{"deploy":"wrangler deploy","dev":"wrangler dev"},"type":"module"}

@@ -5,7 +5,7 @@
  * sana, jadi tidak ada fitur yang hilang, hanya pintu masuknya dirapikan.
  */
 export type BottomTab = 'beranda' | 'jadwal' | 'layanan' | 'profil';
-export type View = BottomTab | 'kas' | 'infaq' | 'video' | 'galeri';
+export type View = BottomTab | 'kas' | 'infaq' | 'video' | 'galeri' | 'quran' | 'perpustakaan' | 'barzanji' | 'doa';
 
 export const BOTTOM_TABS: readonly { key: BottomTab; label: string }[] = [
   { key: 'beranda', label: 'Beranda' },
@@ -15,7 +15,7 @@ export const BOTTOM_TABS: readonly { key: BottomTab; label: string }[] = [
 ];
 
 export function bottomTabForView(view: View): BottomTab {
-  if (view === 'kas' || view === 'infaq' || view === 'video' || view === 'galeri') return 'layanan';
+  if (view !== 'beranda' && view !== 'jadwal' && view !== 'profil') return 'layanan';
   return view;
 }
 

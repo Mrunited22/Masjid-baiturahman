@@ -3,9 +3,9 @@ import {
   type FormEvent, type ReactNode,
 } from 'react';
 import {
-  Building2, CalendarClock, CalendarDays, ChevronDown, ChevronLeft,
+  BookOpen, Building2, CalendarClock, CalendarDays, ChevronDown, ChevronLeft,
   ChevronRight, CloudSun, Copy, Download, HandHeart, HeartHandshake, Home,
-  Images, LayoutGrid, MapPin, Megaphone, MessageCircle, Moon, MoonStar, Package,
+  Images, LayoutGrid, Library, MapPin, Megaphone, MessageCircle, Moon, MoonStar, Package,
   Play, SquarePlay, Sun, Sunset, Tv, Type, UserRound, Users, Wallet, X,
 } from 'lucide-react';
 
@@ -26,6 +26,9 @@ import {
   formatHijri, formatTime, nextPrayer, prayerTimesFor,
 } from './prayer';
 import { youtubeId } from './youtube';
+import {
+  BarzanjiPage, DoaPage, LibraryPage, NotifyCard, QuranPage, type LibraryLink,
+} from './library';
 import type {
   FundId, GalleryItem, MosqueContent, MosqueEvent, PortalData, PublicTransaction,
 } from './types';
@@ -141,6 +144,7 @@ export default function App() {
   const [tv, setTv] = useState(isTvRoute);
   const [toast, setToast] = useState('');
   const [selectedEvent, setSelectedEvent] = useState<MosqueEvent | null>(null);
+  const [libraryLinks, setLibraryLinks] = useState<LibraryLink[]>([]);
   const toastTimer = useRef<number | null>(null);
 
   const notify = useCallback<Notify>((message) => {
@@ -152,7 +156,7 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     import('./firebase')
-      .then(({ loadPortalData }) => loadPortalData())
+      .then(async (fb) => { fb.loadLibraryLinks().then(setLibraryLinks).catch(() => {}); return fb.loadPortalData(); })
       .then((loaded) => {
         if (alive) setData(loaded);
       })
@@ -246,7 +250,7 @@ export default function App() {
             {activeView === 'layanan' && (
               <ServicesPage data={data} go={go} onTv={enterTv} />
             )}
-            {(activeView === 'kas' || activeView === 'infaq' || activeView === 'video' || activeView === 'galeri') && (
+            {['kas', 'infaq', 'video', 'galeri', 'quran', 'perpustakaan', 'barzanji', 'doa'].includes(activeView) && (
               <button type="button" className="back-btn" onClick={() => go('layanan')}>
                 <ChevronLeft size={17} aria-hidden="true" /> Layanan
               </button>
@@ -255,6 +259,12 @@ export default function App() {
             {activeView === 'video' && <VideoPage data={data} />}
             {activeView === 'galeri' && <GalleryPage data={data} />}
             {activeView === 'infaq' && <InfaqPage data={data} notify={notify} />}
+            {activeView === 'quran' && <QuranPage />}
+            {activeView === 'perpustakaan' && (
+              <LibraryPage links={libraryLinks} goBarzanji={() => go('barzanji')} goDoa={() => go('doa')} />
+            )}
+            {activeView === 'barzanji' && <BarzanjiPage />}
+            {activeView === 'doa' && <DoaPage />}
             {activeView === 'profil' && (
               <ProfilePage
                 data={data} dark={dark} largeText={largeText} notify={notify}
@@ -702,6 +712,9 @@ function HomePage({
   };
 
   const menu = ([
+    ["Qur'an", BookOpen, 'quran', true],
+    ['Perpustakaan', Library, 'perpustakaan', true],
+    ['Doa', MoonStar, 'doa', true],
     ['Jadwal', CalendarClock, 'jadwal', showStudy || featureOn(data.config, 'fridayOfficers')],
     ['Video', SquarePlay, 'video', showYoutube],
     ['Infaq', HandHeart, 'infaq', showInfaq],
@@ -759,6 +772,14 @@ function HomePage({
           </button>
         ))}
       </nav>
+
+      <NotifyCard
+        notify={notify}
+        saveSubscription={async (sub) => {
+          const { savePushSubscription } = await import('./firebase');
+          await savePushSubscription(sub);
+        }}
+      />
 
       {showStudy && nextKajian && (
         <section className="card" aria-label="Kajian berikutnya">
@@ -1364,6 +1385,23 @@ function ServicesPage({
           label: 'Galeri Kegiatan', sub: 'Foto kegiatan masjid', Icon: Images,
           visible: selectGallery(data.gallery ?? []).length > 0,
           action: () => go('galeri'),
+        },
+      ],
+    },
+    {
+      label: 'Bacaan',
+      items: [
+        {
+          label: "Al-Qur'an", sub: 'Baca offline sesudah dibuka', Icon: BookOpen,
+          visible: true, action: () => go('quran'),
+        },
+        {
+          label: 'Perpustakaan', sub: 'Kitab, panduan, Barzanji', Icon: Library,
+          visible: true, action: () => go('perpustakaan'),
+        },
+        {
+          label: 'Doa & Dzikir', sub: 'Pagi, petang, tasbih digital', Icon: MoonStar,
+          visible: true, action: () => go('doa'),
         },
       ],
     },
